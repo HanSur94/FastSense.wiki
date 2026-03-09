@@ -104,8 +104,8 @@ FastPlot consists of three libraries:
 - [[FastPlot|API Reference: FastPlot]] — core plotting class
 - [[Dashboard|API Reference: Dashboard]] — FastPlotFigure, FastPlotDock, FastPlotToolbar
 - [[Themes|API Reference: Themes]] — theme presets, customization, color palettes
-- [[Sensors|API Reference: Sensors]] — Sensor, StateChannel, ThresholdRule, SensorRegistry
-- [[Event Detection|API Reference: Event Detection]] — EventDetector, Event, EventConfig, EventViewer
+- [[Sensors|API Reference: Sensors]] — Sensor, StateChannel, ThresholdRule, SensorRegistry (with printTable and viewer)
+- [[Event Detection|API Reference: Event Detection]] — EventDetector, Event, EventConfig, EventViewer (with Gantt hover tooltips)
 - [[Utilities|API Reference: Utilities]] — ConsoleProgressBar, FastPlotDefaults
 
 **Guides**

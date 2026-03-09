@@ -521,6 +521,44 @@ SensorRegistry.list();
 
 ---
 
+#### `SensorRegistry.printTable()`
+
+Print a detailed table of all registered sensors to the command window. Includes columns for Key, Name, ID, Source, MatFile, number of state channels, number of threshold rules, and number of data points. Long strings are truncated to fit column widths.
+
+```matlab
+SensorRegistry.printTable();
+% Output:
+%   Key                  Name                      ID  Source               MatFile              #States #Rules  #Points
+%   ----------------------------------------------------------------------------------------------------------------------
+%   pressure             Chamber Pressure          101                                                 0      0        0
+%   temperature          Chamber Temperature       102                                                 0      0        0
+%
+%   2 sensor(s) total.
+```
+
+If no sensors are registered, prints `No sensors registered.`
+
+---
+
+#### `SensorRegistry.viewer()`
+
+Open a GUI figure window displaying all registered sensors in a `uitable`. The figure uses a dark theme (matching EventViewer's style) and shows the same columns as `printTable()`: Key, Name, ID, Source, MatFile, #States, #Rules, and #Points.
+
+```matlab
+hFig = SensorRegistry.viewer();
+```
+
+**Returns:** Figure handle to the viewer window.
+
+**UI Details:**
+- Window size: 900x400 pixels
+- Dark background (`[0.15 0.15 0.18]`)
+- Title bar shows sensor count
+- Alternating row colors for readability
+- No menu bar or toolbar (clean display)
+
+---
+
 ### Adding Sensors to the Registry
 
 Edit the private `catalog()` method in `SensorRegistry.m` to add predefined sensor configurations. The catalog uses a `containers.Map` keyed by string identifier:

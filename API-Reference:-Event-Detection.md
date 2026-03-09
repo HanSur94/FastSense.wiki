@@ -337,6 +337,14 @@ The viewer opens a figure window (1200x700, dark theme) with three sections:
 | RMS | RMS value during event |
 | Std | Standard deviation during event |
 
+**Hover Tooltips:**
+
+Hovering over any bar in the Gantt timeline displays a tooltip with event details: sensor name, threshold label, direction, start/end times, duration, peak value, and point count. The tooltip follows the cursor and disappears when the mouse leaves the bar. The tooltip uses a dark background with monospace font for readability.
+
+**Grid Lines:**
+
+The Gantt timeline displays both X (time) and Y (sensor) grid lines for easier visual alignment of events across sensors. Grid lines are rendered in a subtle gray (`[0.4 0.4 0.4]` at 50% alpha).
+
 **Click-to-Plot:**
 
 Clicking any row in the table opens a new FastPlot window showing the sensor's full signal (`addLine`), the violated threshold (`addThreshold`), and zoomed to the event's time range with 20% padding on each side. Requires `SensorData` to be provided.
