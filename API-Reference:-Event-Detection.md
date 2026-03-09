@@ -1,6 +1,6 @@
 # API Reference: Event Detection
 
-The EventDetection library groups threshold violations into discrete events with statistics, provides console reporting, and includes a Gantt-style viewer UI with click-to-plot functionality.
+The EventDetection library groups threshold violations into discrete events with statistics, provides console reporting, and includes a Gantt-style viewer UI with click-to-plot functionality. Features include severity escalation, persistent event storage with backups, and live auto-refresh from file.
 
 ---
 
@@ -137,21 +137,24 @@ Set the statistical fields. Called internally by `EventDetector`. Since `Event` 
 e = e.setStats(peakVal, nPts, minVal, maxVal, meanVal, rmsVal, stdVal);
 ```
 
+#### escalateTo(newLabel, newThresholdValue)
+
+Escalate an event to a higher severity threshold. Used by the severity escalation system. Returns a new Event with updated label and threshold value while preserving all other fields and statistics.
+
+```matlab
+e = e.escalateTo('temp critical', 95);
+```
+
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `peakValue` | double | Worst violation value |
-| `numPoints` | double | Number of data points |
-| `minVal` | double | Minimum value |
-| `maxVal` | double | Maximum value |
-| `meanVal` | double | Mean value |
-| `rmsVal` | double | RMS value |
-| `stdVal` | double | Standard deviation |
+| `newLabel` | char | New threshold label |
+| `newThresholdValue` | double | New threshold value |
 
 ---
 
 ## EventConfig
 
-Configuration container that orchestrates event detection across multiple sensors. Bridges the SensorThreshold and EventDetection libraries.
+Configuration container that orchestrates event detection across multiple sensors. Bridges the SensorThreshold and EventDetection libraries. Supports severity escalation, persistent event storage with backups, and auto-open viewer.
 
 ### Constructor
 
@@ -170,6 +173,9 @@ cfg = EventConfig();
 | `OnEventStart` | function_handle | `[]` | Callback `f(event)` |
 | `ThresholdColors` | containers.Map | *(empty)* | Maps threshold labels to RGB color vectors |
 | `AutoOpenViewer` | logical | `false` | Auto-open EventViewer after detection |
+| `EscalateSeverity` | logical | `true` | Escalate events whose peak exceeds a higher threshold on the same sensor/direction |
+| `EventFile` | char | `''` | Path to `.mat` file for auto-saving events. Empty = disabled |
+| `MaxBackups` | double | `5` | Number of timestamped backup files to keep before pruning. `0` = no backups |
 
 ### Methods
 
@@ -181,15 +187,6 @@ Register a sensor. Automatically calls `sensor.resolve()` and stores the sensor'
 cfg.addSensor(sensor);
 ```
 
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `sensor` | Sensor | A Sensor object with data and threshold rules configured |
-
-**Behavior:**
-- Calls `sensor.resolve()` to compute thresholds and violations
-- Appends the sensor to `cfg.Sensors`
-- Stores `{name, t, y}` in `cfg.SensorData` (uses `sensor.Name` if set, otherwise `sensor.Key`)
-
 #### setColor(label, rgb)
 
 Set the display color for a threshold label in the viewer.
@@ -199,35 +196,71 @@ cfg.setColor('Run HI', [1 0 0]);
 cfg.setColor('Boost HI', [1 0.5 0]);
 ```
 
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `label` | char | Threshold label |
-| `rgb` | 1x3 double | RGB color vector, values in `[0, 1]` |
-
 #### buildDetector()
 
-Create a configured `EventDetector` from the config's `MinDuration`, `MaxCallsPerEvent`, and `OnEventStart` properties.
+Create a configured `EventDetector` from the config properties.
 
 ```matlab
 det = cfg.buildDetector();
 ```
 
-**Returns:** A configured `EventDetector` instance.
-
 #### runDetection()
 
-Detect events across all registered sensors. Iterates over each sensor, calls `detectEventsFromSensor()`, and concatenates the results.
+Detect events across all registered sensors, then:
+
+1. **Severity escalation** (if `EscalateSeverity` is `true`): for each event, check if its peak exceeds a higher threshold on the same sensor and direction. If so, escalate the event's label and threshold value to the higher one. Remove duplicate events that are contained within an escalated event with the same label.
+2. **Auto-save** (if `EventFile` is set): create a timestamped backup of the existing file, then save events, sensor data, threshold colors, and a timestamp to the `.mat` file. Old backups are pruned to `MaxBackups`.
+3. **Auto-open viewer** (if `AutoOpenViewer` is `true`).
 
 ```matlab
 events = cfg.runDetection();
 ```
 
-**Returns:** Combined `Event` array across all sensors.
+**Returns:** Combined `Event` array across all sensors, after escalation.
 
-**Behavior:**
-- Builds a detector via `buildDetector()`
-- Calls `detectEventsFromSensor(sensor, det)` for each sensor in `cfg.Sensors`
-- If `AutoOpenViewer` is `true` and events were found, opens an `EventViewer` with `cfg.SensorData` and `cfg.ThresholdColors`
+### Severity Escalation
+
+When nested thresholds exist (e.g., warning at 85, critical at 95), detection runs each threshold independently. A brief spike above 95 may get debounced, but the longer warning event (above 85) survives. Without escalation, the user sees a "temp warning" with peak=96 — misleading.
+
+With `EscalateSeverity = true` (default), the post-detection step checks the warning event's peak against all higher thresholds for the same sensor and direction. Since 96 > 95, the event is escalated from "temp warning" to "temp critical".
+
+```matlab
+cfg.EscalateSeverity = true;   % default — escalate
+cfg.EscalateSeverity = false;  % disable — keep original labels
+```
+
+**How it works for each direction:**
+- `'high'`: thresholds sorted ascending. Peak must exceed (`>=`) the higher threshold value.
+- `'low'`: thresholds sorted descending. Peak must be at or below (`<=`) the lower threshold value.
+
+### Event Store (Persistent Storage)
+
+Set `EventFile` to auto-save events to a `.mat` file after every `runDetection()` call.
+
+```matlab
+cfg.EventFile = 'my_events.mat';
+cfg.MaxBackups = 5;              % keep 5 timestamped backups (default)
+cfg.MaxBackups = 0;              % disable backups
+events = cfg.runDetection();     % saves automatically
+```
+
+**The `.mat` file contains:**
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `events` | Event array | All detected events |
+| `sensorData` | struct array | Sensor time series (`name`, `t`, `y`) |
+| `thresholdColors` | struct | Color map serialized as struct (label + rgb per entry) |
+| `timestamp` | datetime | When the file was saved |
+
+**Backup files** are created with a timestamp suffix before each overwrite:
+```
+my_events.mat                    ← current
+my_events_20260309_143025.mat    ← backup 1
+my_events_20260309_142512.mat    ← backup 2
+```
+
+Oldest backups are pruned when the count exceeds `MaxBackups`.
 
 ### Usage Example
 
@@ -235,7 +268,8 @@ events = cfg.runDetection();
 cfg = EventConfig();
 cfg.MinDuration = 0.5;
 cfg.OnEventStart = eventLogger();
-cfg.AutoOpenViewer = true;
+cfg.EventFile = 'events.mat';
+cfg.MaxBackups = 3;
 
 cfg.addSensor(pressureSensor);
 cfg.addSensor(temperatureSensor);
@@ -244,13 +278,14 @@ cfg.setColor('Run HI', [1 0 0]);
 cfg.setColor('Boost HI', [1 0.5 0]);
 
 events = cfg.runDetection();
+% Events saved to events.mat with backup of previous version
 ```
 
 ---
 
 ## EventViewer
 
-Figure-based UI with a Gantt-style timeline, filter dropdowns, and a filterable event table. Supports click-to-plot for zooming into individual events via FastPlot.
+Figure-based UI with a Gantt-style timeline, filter dropdowns, and a filterable event table. Supports click-to-plot for zooming into individual events via FastPlot with violation markers and toolbar.
 
 ### Constructor
 
@@ -279,47 +314,87 @@ viewer = EventViewer(events, sensorData, thresholdColors);
 
 #### update(newEvents)
 
-Refresh the viewer with new events. Re-applies current filters, redraws the timeline, and repopulates the table. Useful for live mode.
+Refresh the viewer with new events. Re-applies current filters, redraws the timeline, and repopulates the table.
 
 ```matlab
 viewer.update(newEvents);
 ```
 
-#### getSensorNames()
+#### getSensorNames() / getThresholdLabels()
 
-Get unique sensor names from the current events.
+Get unique sensor names or threshold labels from the current events.
 
 ```matlab
 names = viewer.getSensorNames();
-% Returns cell array of char, e.g. {'Pressure', 'Temperature'}
+labels = viewer.getThresholdLabels();
 ```
 
-#### getThresholdLabels()
+#### refreshFromFile()
 
-Get unique threshold labels from the current events.
+Reload events, sensor data, and colors from the source `.mat` file. Only available when the viewer was opened via `fromFile()`. Updates the Gantt chart, table, and status bar.
 
 ```matlab
-labels = viewer.getThresholdLabels();
-% Returns cell array of char, e.g. {'Run HI', 'Boost HI'}
+viewer.refreshFromFile();
 ```
+
+#### startAutoRefresh(interval)
+
+Start polling the source `.mat` file at the given interval (in seconds).
+
+```matlab
+viewer.startAutoRefresh(5);   % refresh every 5 seconds
+```
+
+#### stopAutoRefresh()
+
+Stop the auto-refresh timer.
+
+```matlab
+viewer.stopAutoRefresh();
+```
+
+### Static Methods
+
+#### EventViewer.fromFile(filepath)
+
+Open an EventViewer directly from a saved `.mat` event store file (created by `EventConfig` with `EventFile` set). No sensors or config needed — all data is loaded from the file.
+
+```matlab
+viewer = EventViewer.fromFile('events.mat');
+```
+
+The viewer includes a **refresh toolbar** (only when opened via `fromFile`):
+
+| Control | Description |
+|---------|-------------|
+| **[Refresh]** button | Manual one-shot reload from file |
+| **[Auto]** checkbox | Enable/disable auto-refresh timer |
+| **Interval** input | Refresh interval in seconds (default 5) |
+| **Status bar** | Shows last refresh time, event count, and source file path |
+
+The figure title displays the timestamp from the saved file.
 
 ### UI Layout
 
 The viewer opens a figure window (1200x700, dark theme) with three sections:
 
-**Top Panel -- Gantt Timeline:**
-- One row per sensor on the Y-axis
+**Top Panel — Gantt Timeline:**
+- One row per sensor on the Y-axis, bars fill the full lane height (no gaps)
 - Colored horizontal bars for each event
-- Bar color is determined by `ThresholdColors` if a mapping exists for the event's threshold label, otherwise auto-assigned from a built-in palette
-- X-axis represents time
-- Very short events are drawn with a minimum width for visibility
+- Bar color is determined by `ThresholdColors` if a mapping exists, otherwise auto-assigned
+- X and Y grid lines in subtle gray for visual alignment
+- **Hover tooltips**: hovering over a bar shows sensor name, threshold, direction, start/end times, duration, peak value, and point count
+- **Click-to-select**: clicking a Gantt bar highlights it with a white border and highlights the corresponding table row with a blue background
 
 **Filter Dropdowns (middle):**
-- **Sensor** dropdown: filter events by sensor name (or "All")
-- **Threshold** dropdown: filter events by threshold label (or "All")
+- **Sensor** dropdown: filter by sensor name (or "All")
+- **Threshold** dropdown: filter by threshold label (or "All")
 - Changing either filter immediately redraws the timeline and table
 
-**Bottom Panel -- Event Table:**
+**Refresh Toolbar** (when opened via `fromFile`):
+- Refresh button, Auto checkbox, interval input, status bar
+
+**Bottom Panel — Event Table:**
 
 | Column | Description |
 |--------|-------------|
@@ -337,37 +412,51 @@ The viewer opens a figure window (1200x700, dark theme) with three sections:
 | RMS | RMS value during event |
 | Std | Standard deviation during event |
 
-**Hover Tooltips:**
-
-Hovering over any bar in the Gantt timeline displays a tooltip with event details: sensor name, threshold label, direction, start/end times, duration, peak value, and point count. The tooltip follows the cursor and disappears when the mouse leaves the bar. The tooltip uses a dark background with monospace font for readability.
-
-**Grid Lines:**
-
-The Gantt timeline displays both X (time) and Y (sensor) grid lines for easier visual alignment of events across sensors. Grid lines are rendered in a subtle gray (`[0.4 0.4 0.4]` at 50% alpha).
-
 **Click-to-Plot:**
 
-Clicking any row in the table opens a new FastPlot window showing the sensor's full signal (`addLine`), the violated threshold (`addThreshold`), and zoomed to the event's time range with 20% padding on each side. Requires `SensorData` to be provided.
+Clicking any row in the table opens a new FastPlot window with:
+- The sensor's full signal via `addLine`
+- The violated threshold via `addThreshold` with `ShowViolations` enabled
+- `FastPlotToolbar` for interactive exploration
+- View zoomed to the event's time range with 20% padding
 
-### Usage Example
+Requires `SensorData` to be provided.
+
+### Usage Examples
 
 ```matlab
-sensorData = struct();
-sensorData(1).name = 'Pressure';
-sensorData(1).t = pressureTime;
-sensorData(1).y = pressureValues;
-sensorData(2).name = 'Temperature';
-sensorData(2).t = tempTime;
-sensorData(2).y = tempValues;
-
-colors = containers.Map();
-colors('Run HI') = [1 0 0];
-colors('Boost HI') = [1 0.5 0];
-
+% Direct usage with events
 viewer = EventViewer(events, sensorData, colors);
+viewer.update(newEvents);  % live update
+```
 
-% Later, update with new events (live mode)
-viewer.update(newEvents);
+```matlab
+% Open from saved file (e.g., from background detection process)
+viewer = EventViewer.fromFile('events.mat');
+
+% Manual refresh
+viewer.refreshFromFile();
+
+% Auto-refresh every 5 seconds
+viewer.startAutoRefresh(5);
+
+% Stop auto-refresh
+viewer.stopAutoRefresh();
+```
+
+```matlab
+% Background process writes events, viewer polls them:
+%
+% Process A (background):
+%   cfg.EventFile = '/shared/events.mat';
+%   while running
+%       cfg.runDetection();   % auto-saves to file
+%       pause(10);
+%   end
+%
+% Process B (viewer):
+%   viewer = EventViewer.fromFile('/shared/events.mat');
+%   viewer.startAutoRefresh(5);   % polls every 5s
 ```
 
 ---
@@ -376,29 +465,19 @@ viewer.update(newEvents);
 
 ### detectEventsFromSensor(sensor, detector)
 
-Bridge function that connects the SensorThreshold and EventDetection libraries. Uses a sensor's resolved thresholds and violations to detect events.
+Bridge function that connects the SensorThreshold and EventDetection libraries.
 
 ```matlab
 events = detectEventsFromSensor(sensor);           % Default EventDetector
 events = detectEventsFromSensor(sensor, detector);  % Custom detector
 ```
 
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `sensor` | Sensor | A resolved Sensor object (with `ResolvedViolations` and `ResolvedThresholds`) |
-| `detector` | EventDetector | Optional. A configured detector. Defaults to `EventDetector()` with default settings |
-
-**Returns:** Combined `Event` array across all of the sensor's thresholds.
-
 **Behavior:**
 1. Determines the sensor display name (`sensor.Name` if set, otherwise `sensor.Key`)
 2. Iterates over `sensor.ResolvedViolations`
-3. Maps SensorThreshold directions to EventDetection directions: `'upper'` becomes `'high'`, `'lower'` becomes `'low'`
-4. Looks up the threshold value from `sensor.ResolvedThresholds` by matching on label and direction
-5. Calls `detector.detect()` on the full sensor signal (`sensor.X`, `sensor.Y`) for each threshold
-6. Concatenates and returns all detected events
-
-**Note:** Requires `sensor.resolve()` to have been called beforehand.
+3. Maps SensorThreshold directions: `'upper'` → `'high'`, `'lower'` → `'low'`
+4. Looks up threshold value from `sensor.ResolvedThresholds`
+5. Calls `detector.detect()` on the full sensor signal for each threshold
 
 ### printEventSummary(events)
 
@@ -408,35 +487,25 @@ Print a formatted event summary table to the console.
 printEventSummary(events);
 ```
 
-If events is empty, prints `No events detected.`
-
 **Output format:**
 
 ```
 Start        End          Duration   Sensor           Threshold          Dir       Peak   #Pts       Mean        Std
 ------------------------------------------------------------------------------------------------------------------------
 12.50        14.20        1.70       Pressure         Run HI             high      82.30    170      75.40       4.21
-45.80        47.10        1.30       Pressure         Run HI             high      78.60    130      73.20       3.85
 ...
-
 2 event(s) total.
 ```
 
-**Note:** Long sensor names and threshold labels are truncated to 16 and 18 characters respectively.
-
 ### eventLogger()
 
-Factory function that returns a function handle for live console logging of events. Intended to be passed as the `OnEventStart` callback.
+Factory function returning a callback for live console logging of events.
 
 ```matlab
 det = EventDetector('OnEventStart', eventLogger());
 ```
 
-**Output format** (one line per event):
-
-```
-[EVENT] Pressure | Run HI | HIGH | 12.50 -> 14.20 (dur=1.70) | peak=82.30
-```
+**Output:** `[EVENT] Pressure | Run HI | HIGH | 12.50 -> 14.20 (dur=1.70) | peak=82.30`
 
 ---
 
@@ -444,78 +513,53 @@ det = EventDetector('OnEventStart', eventLogger());
 
 ### groupViolations(t, values, thresholdValue, direction)
 
-Private function used internally by `EventDetector.detect()`. Clusters consecutive threshold violations into groups.
+Clusters consecutive threshold violations into groups using `diff([0, mask, 0])` transition detection.
 
-```matlab
-groups = groupViolations(t, values, thresholdValue, direction);
-```
-
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `t` | 1xN double | Time stamps (unused in grouping, but part of the signature) |
-| `values` | 1xN double | Data values |
-| `thresholdValue` | double | Threshold value |
-| `direction` | char | `'high'` (value > threshold) or `'low'` (value < threshold) |
-
-**Returns:** Struct array with fields `startIdx` and `endIdx`, one element per contiguous group of violating points. Returns `[]` if no violations are found.
-
-**Algorithm:**
-1. Compute boolean mask: `values > thresholdValue` for `'high'`, `values < thresholdValue` for `'low'`
-2. Detect transitions using `diff([0, mask, 0])`: rising edges mark group starts, falling edges mark group ends
-3. Return start and end indices for each contiguous group
+**Returns:** Struct array with `startIdx` and `endIdx` per group. Returns `[]` if no violations.
 
 ---
 
 ## Complete Workflow Example
 
 ```matlab
-%% 1. Create a sensor with state-dependent thresholds
-s = Sensor('pressure', 'Name', 'Chamber Pressure');
-s.X = linspace(0, 100, 1e6);
-s.Y = randn(1, 1e6) * 10 + 50;
+%% 1. Create sensors with thresholds
+sTemp = Sensor('temperature', 'Name', 'Temperature');
+sTemp.X = t; sTemp.Y = temp;
+sTemp.addThresholdRule(struct(), 85, 'Direction', 'upper', 'Label', 'temp warning');
+sTemp.addThresholdRule(struct(), 95, 'Direction', 'upper', 'Label', 'temp critical');
 
-sc = StateChannel('machine');
-sc.X = [0 30 60 80];
-sc.Y = [0 1 2 1];
-s.addStateChannel(sc);
+sPres = Sensor('pressure', 'Name', 'Pressure');
+sPres.X = t; sPres.Y = pressure;
+sPres.addThresholdRule(struct(), 4, 'Direction', 'lower', 'Label', 'pressure low');
 
-s.addThresholdRule(struct('machine', 1), 70, 'Direction', 'upper', 'Label', 'Run HI');
-s.addThresholdRule(struct('machine', 2), 55, 'Direction', 'upper', 'Label', 'Boost HI');
-s.resolve();
-
-%% 2. Configure event detection
+%% 2. Configure detection with auto-save and escalation
 cfg = EventConfig();
 cfg.MinDuration = 0.5;
 cfg.OnEventStart = eventLogger();
-cfg.AutoOpenViewer = true;
+cfg.EventFile = 'events.mat';   % persistent storage
+cfg.MaxBackups = 3;              % keep 3 backups
 
-cfg.addSensor(s);
+cfg.addSensor(sTemp);
+cfg.addSensor(sPres);
 
-cfg.setColor('Run HI', [1 0 0]);
-cfg.setColor('Boost HI', [1 0.5 0]);
+cfg.setColor('temp warning',  [1.0 0.8 0.0]);
+cfg.setColor('temp critical', [1.0 0.2 0.0]);
+cfg.setColor('pressure low',  [0.2 0.5 1.0]);
 
-%% 3. Detect events and view results
+%% 3. Detect — events are escalated and saved to file
 events = cfg.runDetection();
-% Console output from eventLogger:
-%   [EVENT] Chamber Pressure | Run HI | HIGH | 31.20 -> 33.50 (dur=2.30) | peak=82.10
-%   [EVENT] Chamber Pressure | Boost HI | HIGH | 61.40 -> 62.80 (dur=1.40) | peak=68.70
-%   ...
-
-% EventViewer opens automatically (AutoOpenViewer = true)
-
-%% 4. Print summary to console
 printEventSummary(events);
 
-%% 5. Plot the sensor with thresholds in FastPlot
-fp = FastPlot('Theme', 'dark');
-fp.addSensor(s, 'ShowThresholds', true);
-fp.render();
+%% 4. View from file (e.g., in another session or by another user)
+viewer = EventViewer.fromFile('events.mat');
+viewer.startAutoRefresh(5);   % poll for updates every 5s
 ```
 
 ---
 
 ## See Also
 
-- [[API Reference: Sensors]] -- Sensor, StateChannel, ThresholdRule
-- [[API Reference: FastPlot]] -- addSensor(), addLine(), addThreshold() methods
-- [[Live Mode Guide]] -- Live event detection with streaming data
+- [[API Reference: Sensors]] — Sensor, StateChannel, ThresholdRule
+- [[API Reference: FastPlot]] — addSensor(), addLine(), addThreshold() methods
+- [[Live Mode Guide]] — Live event detection with streaming data
+- [[Examples]] — `example_event_detection_live`, `example_event_viewer_from_file`

@@ -66,6 +66,7 @@ demo_all;               % Interactive demo (keeps all plots open)
 | Example | Description |
 |---------|-------------|
 | `example_event_detection_live` | Live event detection with 3 industrial sensors (temperature, pressure, vibration). Mock data generation with random violations, EventViewer with Gantt timeline and hover tooltips, click-to-plot drill-down, console logging via `eventLogger()`, and a live FastPlot dashboard with linked axes and `startLive` file-polling |
+| `example_event_viewer_from_file` | Event store demo with 6 sensors. Auto-saves events to `.mat` file with backups, opens EventViewer from file with manual/auto-refresh controls, simulates background detection process updating the store while the viewer polls it |
 
 ## Stress Tests
 
