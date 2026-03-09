@@ -1,6 +1,6 @@
 # Examples
 
-FastPlot includes 30+ runnable examples in the `examples/` directory.
+FastPlot includes 30+ runnable examples in the `examples/` directory. Each demonstrates specific features with realistic data.
 
 ## Running Examples
 
@@ -8,81 +8,81 @@ FastPlot includes 30+ runnable examples in the `examples/` directory.
 setup;
 cd examples
 
-% Run a specific example
-example_basic;
-
-% Run all examples (non-interactive)
-run_all_examples;
-
-% Interactive demo of all features
-demo_all;
+example_basic;          % Run a specific example
+run_all_examples;       % Run all (non-interactive)
+demo_all;               % Interactive demo (keeps all plots open)
 ```
 
 ## Basic Usage
 
+| Example | Points | Description |
+|---------|--------|-------------|
+| `example_basic` | 10M | Noisy sine wave with upper/lower thresholds and warning levels. Shows basic FastPlot workflow: addLine, addThreshold, render |
+| `example_multi` | 5x1M | Five sensor lines with shared thresholds. Demonstrates auto color cycling and multiple lines |
+| `example_100M` | 100M | Stress test with 100 million points (~800 MB). Proves FastPlot handles extreme datasets |
+
+## Layouts and Dashboards
+
 | Example | Description |
 |---------|-------------|
-| `example_basic` | 10M noisy sine wave with thresholds |
-| `example_multi` | 5 sensor lines with shared threshold |
-| `example_100M` | 100M point stress test |
-
-## Layouts
-
-| Example | Description |
-|---------|-------------|
-| `example_dashboard` | Tiled dashboard with bands, shading, and markers |
-| `example_dashboard_9tile` | 3x3 grid layout with tile spanning |
-| `example_dock` | Two dashboards in a tabbed window |
-| `example_linked` | 3 linked subplots with synchronized zoom |
+| `example_dashboard` | 2x2 FastPlotFigure with bands, shading, fills, and markers. Shows setTileSpan, tileTitle |
+| `example_dashboard_9tile` | 3x3 grid with 9 different signal types (15M+ total). Shows large grid layouts |
+| `example_dock` | FastPlotDock with 5 tabbed dashboards, datetime axes, metadata. Full dock workflow |
+| `example_linked` | 3 synchronized subplots using LinkGroup. Zoom one, all follow |
+| `example_multi_sensor_linked` | 4-channel dashboard (2M pts) with state-dependent thresholds per channel |
 
 ## Data Handling
 
-| Example | Description |
-|---------|-------------|
-| `example_nan_gaps` | Missing data with sensor dropouts |
-| `example_uneven_sampling` | Variable-rate event-driven data |
-| `example_vibration` | 20M accelerometer data at 50 kHz |
-| `example_ecg` | 5M ECG with arrhythmia detection |
+| Example | Points | Description |
+|---------|--------|-------------|
+| `example_nan_gaps` | 1M | Data with NaN dropout regions. Shows seamless gap handling |
+| `example_uneven_sampling` | 260K | Variable-rate event-driven data (sparse monitoring + dense bursts) |
+| `example_vibration` | 20M | Accelerometer data at 50 kHz with bearing fault bursts |
+| `example_ecg` | 5M | ECG signal at 1 kHz with QRS complexes, PVCs, and baseline wander |
 
 ## Visual Features
 
 | Example | Description |
 |---------|-------------|
-| `example_alarm_bands` | Industrial 4-level alarm zones |
-| `example_lttb_vs_minmax` | Side-by-side downsampling comparison |
-| `example_themes` | All 5 theme presets |
-| `example_toolbar` | Interactive toolbar with cursor, crosshair, export |
-| `example_datetime` | Datetime X-axis with auto-formatting |
-| `example_visual_features` | Comprehensive feature showcase |
+| `example_alarm_bands` | Industrial 4-level HH/H/L/LL alarm zones with colored bands |
+| `example_lttb_vs_minmax` | Side-by-side comparison of LTTB and MinMax downsampling on same data |
+| `example_themes` | Same data rendered in all 5 theme presets |
+| `example_toolbar` | Interactive toolbar with data cursor, crosshair, grid toggle, autoscale, PNG export |
+| `example_datetime` | 50M points with datetime X-axis, comparing with and without toolbar |
+| `example_visual_features` | 2x2 dashboard showcasing bands, shading, fill, markers |
 
 ## Sensors and Thresholds
 
 | Example | Description |
 |---------|-------------|
-| `example_sensor_static` | Static thresholds with Sensor objects |
-| `example_sensor_threshold` | Condition-dependent thresholds |
-| `example_sensor_multi_state` | Multiple state channels |
-| `example_sensor_dashboard` | Sensors in tiled dashboard |
-| `example_sensor_registry` | SensorRegistry API usage |
-| `example_multi_sensor_linked` | 4-channel linked monitoring |
+| `example_sensor_static` | Basic Sensor with static upper/lower thresholds |
+| `example_sensor_threshold` | Dynamic thresholds that change based on machine state (idle/run/boost) |
+| `example_sensor_multi_state` | Two state channels (machine + phase) with compound conditions |
+| `example_sensor_registry` | Using SensorRegistry API: list(), get(), getMultiple() |
+| `example_sensor_dashboard` | 2x2 dashboard combining FastPlotFigure with sensors from registry |
 
 ## Event Detection
 
 | Example | Description |
 |---------|-------------|
-| `example_event_detection_live` | Event detection with live polling and viewer UI |
+| `example_event_detection_live` | Complete event detection pipeline: sensors, thresholds, EventViewer with Gantt timeline, click-to-plot, console logging |
 
 ## Stress Tests
 
 | Example | Description |
 |---------|-------------|
-| `example_stress_test` | 5-tab dock with 26 sensors, 60M total points |
+| `example_stress_test` | 5-tab FastPlotDock with 26 sensors across 60M total points. Tests rendering performance at scale |
 
 ## Benchmarks
 
 | Example | Description |
 |---------|-------------|
-| `benchmark` | FastPlot vs plot() across 10K to 100M points |
-| `benchmark_zoom` | Per-frame zoom latency analysis |
-| `benchmark_features` | Feature-specific performance measurements |
-| `benchmark_resolve` | Sensor.resolve() optimization comparison |
+| `benchmark` | FastPlot vs plot() across 10K to 100M points. Measures render time, zoom latency, point reduction, GPU memory |
+| `benchmark_zoom` | Per-frame zoom latency analysis. Measures actual ms per zoom/pan interaction |
+| `benchmark_features` | Overhead of visual features: bands, shading, fill, markers, themes |
+| `benchmark_resolve` | Sensor.resolve() performance: naive per-point vs optimized segment-based approach |
+
+## See Also
+
+- [[Getting Started]] — Step-by-step tutorial
+- [[Performance]] — Benchmark results

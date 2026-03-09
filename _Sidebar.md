@@ -10,6 +10,11 @@
 - [[Themes|API Reference: Themes]]
 - [[Sensors|API Reference: Sensors]]
 - [[Event Detection|API Reference: Event Detection]]
+- [[Utilities|API Reference: Utilities]]
+
+**Guides**
+- [[Live Mode Guide]]
+- [[Datetime Guide]]
 
 **Internals**
 - [[Architecture]]
