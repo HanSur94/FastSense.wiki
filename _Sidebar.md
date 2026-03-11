@@ -16,6 +16,9 @@
 - [[Live Mode Guide]]
 - [[Datetime Guide]]
 
+**Use Cases**
+- [[Multi-Sensor Shared Threshold|Use Case: Multi-Sensor Shared Threshold]]
+
 **Internals**
 - [[Architecture]]
 - [[MEX Acceleration]]
