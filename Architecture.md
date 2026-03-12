@@ -8,29 +8,39 @@ FastPlot uses a render-once, re-downsample-on-zoom architecture. Instead of push
 
 ```
 FastPlot/
-├── setup.m                    # Path setup
+├── setup.m                        # Path setup + MEX compilation
 ├── libs/
-│   ├── FastPlot/              # Core plotting engine
-│   │   ├── FastPlot.m         # Main class
-│   │   ├── FastPlotFigure.m   # Dashboard layout
-│   │   ├── FastPlotDock.m     # Tabbed container
-│   │   ├── FastPlotToolbar.m  # Interactive toolbar
-│   │   ├── FastPlotTheme.m    # Theme system
-│   │   └── private/           # Internal algorithms + MEX sources
-│   ├── SensorThreshold/       # Sensor and threshold system
+│   ├── FastPlot/                  # Core plotting engine
+│   │   ├── FastPlot.m             # Main class
+│   │   ├── FastPlotFigure.m       # Dashboard layout
+│   │   ├── FastPlotDock.m         # Tabbed container
+│   │   ├── FastPlotToolbar.m      # Interactive toolbar
+│   │   ├── FastPlotTheme.m        # Theme system
+│   │   ├── FastPlotDataStore.m    # SQLite-backed chunked storage
+│   │   ├── SensorDetailPlot.m     # Sensor detail view with state bands
+│   │   ├── NavigatorOverlay.m     # Minimap zoom navigator
+│   │   ├── mksqlite.c             # SQLite3 MEX interface
+│   │   └── private/               # Internal algorithms + MEX sources
+│   ├── SensorThreshold/           # Sensor and threshold system
 │   │   ├── Sensor.m
 │   │   ├── StateChannel.m
 │   │   ├── ThresholdRule.m
 │   │   ├── SensorRegistry.m
-│   │   └── private/           # Resolution algorithms
-│   └── EventDetection/        # Event detection and viewer
-│       ├── Event.m
-│       ├── EventDetector.m
-│       ├── EventConfig.m
-│       ├── EventViewer.m
-│       └── private/           # Violation grouping
-├── examples/                  # 30+ runnable examples
-└── tests/                     # 30 test suites
+│   │   └── private/               # Resolution algorithms
+│   ├── EventDetection/            # Event detection and viewer
+│   │   ├── Event.m
+│   │   ├── EventDetector.m
+│   │   ├── EventViewer.m
+│   │   ├── LiveEventPipeline.m
+│   │   ├── NotificationService.m
+│   │   └── private/               # Violation grouping
+│   └── Dashboard/                 # Dashboard engine (serializable)
+│       ├── DashboardEngine.m
+│       ├── DashboardLayout.m
+│       ├── DashboardSerializer.m
+│       └── ...
+├── examples/                      # 30+ runnable examples
+└── tests/                         # 30+ test suites
 ```
 
 ## Render Pipeline
@@ -97,6 +107,10 @@ Optional C MEX functions with SIMD intrinsics (AVX2 on x86_64, NEON on arm64):
 | minmax_core_mex | 3-10x | Per-pixel MinMax reduction |
 | lttb_core_mex | 10-50x | Triangle area computation |
 | violation_cull_mex | significant | Fused detection + pixel culling |
+| compute_violations_mex | significant | Batch violation detection for resolve() |
+| resolve_disk_mex | significant | SQLite disk-based sensor resolution |
+| build_store_mex | 2-3x | Bulk SQLite writer for DataStore init |
+| mksqlite | — | SQLite3 interface with typed BLOB support |
 
 All share a common `simd_utils.h` abstraction layer. If MEX is unavailable, pure-MATLAB implementations are used with identical behavior.
 
@@ -112,6 +126,19 @@ The `Sensor.resolve()` algorithm is segment-based:
 4. Detect violations using SIMD-accelerated comparison
 
 Complexity: O(S x R) where S = state segments and R = rules, instead of O(N x R) per-point evaluation.
+
+## Disk-Backed Data Storage
+
+For datasets exceeding available memory (100M+ points), `FastPlotDataStore` provides SQLite-backed chunked storage:
+
+1. Data is split into chunks (~10K-500K points each, auto-tuned)
+2. Each chunk stored as a pair of typed BLOBs (X and Y) with X range metadata
+3. On zoom/pan, only chunks overlapping the visible range are loaded
+4. Pre-computed L1 MinMax pyramid for instant zoom-out
+
+The bulk write path uses `build_store_mex` — a single C call that writes all chunks with SIMD-accelerated Y min/max computation, replacing ~20K mksqlite round-trips.
+
+If SQLite is unavailable, a binary file fallback is used automatically.
 
 ## Theme Inheritance
 

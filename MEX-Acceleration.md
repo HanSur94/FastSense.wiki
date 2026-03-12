@@ -9,7 +9,7 @@ cd libs/FastPlot
 build_mex();
 ```
 
-The build script auto-detects your architecture and compiles all four MEX functions.
+The build script auto-detects your architecture and compiles all MEX functions.
 
 ### Requirements
 
@@ -18,6 +18,14 @@ The build script auto-detects your architecture and compiles all four MEX functi
 | macOS | Xcode Command Line Tools |
 | Linux | GCC |
 | Windows | MSVC |
+
+For SQLite-backed features (DataStore, disk-based resolve), `libsqlite3` is also needed:
+
+| Platform | Install |
+|----------|---------|
+| macOS | `brew install sqlite3` (usually pre-installed) |
+| Ubuntu/Debian | `sudo apt install libsqlite3-dev` |
+| Windows | Download from [sqlite.org](https://sqlite.org/download.html) |
 
 ## Accelerated Functions
 
@@ -49,6 +57,34 @@ Fused threshold violation detection and pixel-space culling in a single pass.
 
 - **Speedup**: Significant (avoids two-pass MATLAB approach)
 - **Used by**: Violation marker rendering on zoom/pan
+
+### compute_violations_mex
+
+Batch threshold violation detection for `Sensor.resolve()`.
+
+- **Speedup**: Significant over per-point MATLAB comparison
+- **Used by**: Sensor resolution pipeline
+
+### resolve_disk_mex
+
+SQLite disk-based sensor resolution — reads chunks from the database and computes violations without loading full datasets into memory.
+
+- **Used by**: `Sensor.resolve()` with disk-backed storage
+
+### build_store_mex
+
+Bulk SQLite writer that creates the DataStore database in a single C call, replacing ~20K mksqlite round-trips.
+
+- **Speedup**: 2-3x (eliminates MATLAB-to-MEX overhead per chunk)
+- **SIMD**: Accelerated Y min/max computation per chunk
+- **Used by**: `FastPlotDataStore` initialization
+
+### mksqlite
+
+SQLite3 MEX interface with typed BLOB support (serializes MATLAB arrays into SQLite BLOBs preserving type and shape).
+
+- **Used by**: DataStore, disk-backed Sensor resolution
+- **Requires**: `libsqlite3`
 
 ## SIMD Architecture
 

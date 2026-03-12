@@ -20,7 +20,7 @@ FastPlot enables fluid interactive visualization of massive datasets (1K to 100M
 - **MEX acceleration** — optional C with SIMD (AVX2/NEON), auto-fallback to pure MATLAB
 - **Dashboard layouts** — tiled grids (FastPlotFigure) and tabbed containers (FastPlotDock)
 - **Interactive toolbar** — data cursor, crosshair, grid/legend toggle, autoscale, PNG export
-- **5 built-in themes** — default, dark, light, industrial, scientific (with colorblind palette)
+- **6 built-in themes** — default, dark, light, industrial, scientific, ocean (with colorblind palette)
 - **Linked axes** — synchronized zoom/pan across subplots
 - **Datetime support** — datenum and MATLAB datetime with auto-formatting tick labels
 - **NaN gap handling** — seamless visualization of missing data regions
@@ -29,6 +29,9 @@ FastPlot enables fluid interactive visualization of massive datasets (1K to 100M
 - **Event detection** — group violations into events with statistics, Gantt viewer, click-to-plot
 - **Live mode** — file polling with auto-refresh (preserve/follow/reset view modes)
 - **Console progress bars** — hierarchical progress display during batch rendering
+- **Disk-backed storage** — SQLite-backed chunked DataStore for 100M+ point datasets that exceed memory
+- **Navigator overlay** — minimap zoom navigator for quick orientation
+- **Sensor detail view** — specialized plot with state bands and threshold context
 
 ## Quick Start
 
@@ -90,9 +93,10 @@ FastPlot consists of three libraries:
 
 | Library | Path | Description |
 |---------|------|-------------|
-| FastPlot | `libs/FastPlot/` | Core plotting engine, dashboard layouts, toolbar, themes |
+| FastPlot | `libs/FastPlot/` | Core plotting engine, dashboard layouts, toolbar, themes, disk-backed storage |
 | SensorThreshold | `libs/SensorThreshold/` | Sensor data containers, state channels, threshold rules |
-| EventDetection | `libs/EventDetection/` | Event detection, viewer UI, console reporting |
+| EventDetection | `libs/EventDetection/` | Event detection, viewer UI, live pipeline, notifications |
+| Dashboard | `libs/Dashboard/` | Serializable dashboard engine with JSON persistence |
 
 ## Wiki Navigation
 
