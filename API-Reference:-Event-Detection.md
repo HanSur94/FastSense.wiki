@@ -563,3 +563,227 @@ viewer.startAutoRefresh(5);   % poll for updates every 5s
 - [[API Reference: FastPlot]] — addSensor(), addLine(), addThreshold() methods
 - [[Live Mode Guide]] — Live event detection with streaming data
 - [[Examples]] — `example_event_detection_live`, `example_event_viewer_from_file`
+
+---
+
+## IncrementalEventDetector
+
+Wraps EventDetector with incremental state for streaming / chunk-based processing. Tracks the last-processed index per sensor and carries over open events across chunks.
+
+**Superclass:** `handle`
+
+**Source:** `libs/EventDetection/IncrementalEventDetector.m`
+
+### Constructor
+
+```matlab
+ied = IncrementalEventDetector();
+ied = IncrementalEventDetector('MinDuration', 2, 'OnEventStart', @myCallback);
+```
+
+### Properties
+
+| Property | Type | Default | Description |
+|----------|------|---------|-------------|
+| `MinDuration` | double | `0` | Debounce filter: discard events shorter than this |
+| `MaxCallsPerEvent` | double | `1` | Maximum callback invocations per event |
+| `OnEventStart` | function_handle | `[]` | Callback invoked as `f(event)` for each completed event |
+| `EscalateSeverity` | logical | `true` | Escalate events whose peak exceeds a higher threshold |
+
+### Methods
+
+#### process(sensorKey, sensor, newX, newY, newStateX, newStateY)
+
+Process a new chunk of data for a sensor. Internally accumulates data, builds a temporary Sensor on the relevant slice, runs EventDetector, handles open/merged events, and returns newly completed events.
+
+```matlab
+newEvents = ied.process('temperature', sTemp, newX, newY, stateX, stateY);
+```
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `sensorKey` | char | Unique sensor identifier |
+| `sensor` | Sensor | Source sensor (for threshold rules and state channels) |
+| `newX` | 1xN double | New time stamps |
+| `newY` | 1xN double | New data values |
+| `newStateX` | 1xM double | New state transition times (can be empty) |
+| `newStateY` | 1xM | New state values (can be empty) |
+
+**Returns:** Array of completed `Event` objects (may be empty if all events are still open).
+
+**Behavior:**
+1. Appends new data to the accumulated buffer for the sensor
+2. Determines the slice start (open event start or new data start)
+3. Builds a temporary Sensor with threshold rules and state channels on the slice
+4. Runs EventDetector on the slice
+5. Merges events with any previously open event
+6. Carries over events that are still ongoing at the end of the chunk
+7. Fires `OnEventStart` callback for completed events
+
+#### hasOpenEvent(sensorKey)
+
+Check whether a sensor currently has an unfinished event that spans the end of the last processed chunk.
+
+```matlab
+tf = ied.hasOpenEvent('temperature');
+```
+
+#### getSensorState(sensorKey)
+
+Get the internal state struct for a sensor (accumulated data, open event, etc.).
+
+```matlab
+st = ied.getSensorState('temperature');
+```
+
+### Usage Example
+
+```matlab
+ied = IncrementalEventDetector('MinDuration', 1.0, 'OnEventStart', eventLogger());
+
+% Process data in chunks (e.g., from a live pipeline)
+while hasMoreData
+    [newX, newY] = readChunk();
+    events = ied.process('pressure', sPressure, newX, newY, [], []);
+    if ~isempty(events)
+        fprintf('Detected %d new events\n', numel(events));
+    end
+end
+```
+
+---
+
+## DataSourceMap
+
+Maps sensor keys to DataSource instances. Used by live pipelines to manage multiple data sources.
+
+**Superclass:** `handle`
+
+**Source:** `libs/EventDetection/DataSourceMap.m`
+
+### Constructor
+
+```matlab
+dsm = DataSourceMap();
+```
+
+### Methods
+
+| Method | Signature | Description |
+|--------|-----------|-------------|
+| `add` | `add(key, dataSource)` | Register a DataSource under a string key. Throws if not a DataSource subclass. |
+| `get` | `get(key)` | Retrieve the DataSource for a key. Throws `DataSourceMap:unknownKey` if not found. |
+| `keys` | `keys()` | Return cell array of all registered keys. |
+| `has` | `has(key)` | Return `true` if the key exists. |
+| `remove` | `remove(key)` | Remove a key (no-op if not found). |
+
+### Usage Example
+
+```matlab
+dsm = DataSourceMap();
+dsm.add('temperature', myTempSource);
+dsm.add('pressure', myPressSource);
+
+allKeys = dsm.keys();
+ds = dsm.get('temperature');
+```
+
+---
+
+## NotificationRule
+
+Configures notification settings for sensor/threshold events. Matched against events by sensor key and threshold label. Supports template-based subject/message formatting.
+
+**Superclass:** `handle`
+
+**Source:** `libs/EventDetection/NotificationRule.m`
+
+### Constructor
+
+```matlab
+rule = NotificationRule('SensorKey', 'temperature', 'ThresholdLabel', 'Hi Alarm', ...
+    'Recipients', {{'ops@example.com'}});
+```
+
+### Properties
+
+| Property | Type | Default | Description |
+|----------|------|---------|-------------|
+| `SensorKey` | char | `''` | Filter by sensor key (empty = match all) |
+| `ThresholdLabel` | char | `''` | Filter by threshold label (empty = match all) |
+| `Recipients` | cell | `{{}}` | Email recipients |
+| `Subject` | char | `'Event: {sensor} - {threshold}'` | Email subject template |
+| `Message` | char | *(see source)* | Email body template |
+| `IncludeSnapshot` | logical | `true` | Attach a FastPlot snapshot image |
+| `ContextHours` | double | `2` | Hours of context data around event in snapshot |
+| `SnapshotPadding` | double | `0.1` | Padding around event in snapshot |
+| `SnapshotSize` | 1x2 double | `[800 400]` | Snapshot image size in pixels |
+
+### Template Variables
+
+Templates support these placeholders: `{sensor}`, `{threshold}`, `{direction}`, `{startTime}`, `{endTime}`, `{duration}`, `{peak}`, `{mean}`, `{rms}`, `{std}`, `{thresholdValue}`.
+
+### Methods
+
+#### matches(event)
+
+Returns a match score: 3 = sensor + threshold match, 2 = sensor match, 1 = default (no filters), 0 = no match.
+
+#### fillTemplate(template, event)
+
+Replace placeholders in a template string with event data.
+
+---
+
+## NotificationService
+
+Rule-based email notification service with event snapshot generation.
+
+**Superclass:** `handle`
+
+**Source:** `libs/EventDetection/NotificationService.m`
+
+### Constructor
+
+```matlab
+ns = NotificationService('Enabled', true, 'DryRun', true);
+ns = NotificationService('SmtpServer', 'smtp.example.com', 'FromAddress', 'alerts@example.com');
+```
+
+### Properties
+
+| Property | Type | Default | Description |
+|----------|------|---------|-------------|
+| `Rules` | NotificationRule array | `[]` | Registered notification rules |
+| `DefaultRule` | NotificationRule | `[]` | Fallback rule when no specific rule matches |
+| `Enabled` | logical | `true` | Master enable/disable |
+| `DryRun` | logical | `false` | Print notifications to console instead of sending email |
+| `SnapshotDir` | char | *(tempdir)* | Directory for snapshot images |
+| `SnapshotRetention` | double | `7` | Days to keep snapshots before cleanup |
+| `SmtpServer` | char | `''` | SMTP server address |
+| `FromAddress` | char | `'fastplot@noreply.com'` | Sender email address |
+| `NotificationCount` | double | `0` | Running count of notifications sent |
+
+### Methods
+
+| Method | Description |
+|--------|-------------|
+| `addRule(rule)` | Register a NotificationRule |
+| `setDefaultRule(rule)` | Set the fallback rule |
+| `findBestRule(event)` | Find the highest-scoring matching rule for an event |
+| `notify(event, sensorData)` | Send notification for an event (generates snapshot, sends email) |
+| `cleanupSnapshots()` | Delete snapshot files older than `SnapshotRetention` days |
+
+### Usage Example
+
+```matlab
+ns = NotificationService('DryRun', true);
+
+rule = NotificationRule('SensorKey', 'temperature', ...
+    'Recipients', {{'ops@example.com'}});
+ns.addRule(rule);
+
+% Called from event detection callback:
+ns.notify(event, sensorData);
+% [NOTIFY DRY-RUN] To: ops@example.com | Subject: Event: temperature - Hi Alarm
+```
