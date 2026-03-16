@@ -837,8 +837,702 @@ tb.exportPNG('dashboard.png');
 
 ---
 
+---
+
+## DashboardEngine
+
+Top-level dashboard orchestrator with a 24-column responsive grid, global time controls, live mode, and JSON persistence. Uses DashboardLayout for positioning, DashboardTheme for styling, and DashboardToolbar for interactive controls. Each widget is a DashboardWidget subclass rendered inside a uipanel.
+
+**Superclass:** `handle`
+
+**Source:** `libs/Dashboard/DashboardEngine.m`
+
+### Constructor
+
+```matlab
+d = DashboardEngine('My Dashboard');
+d = DashboardEngine('My Dashboard', 'Theme', 'dark', 'LiveInterval', 2);
+```
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `name` | char | `''` | Dashboard display name (shown in title bar) |
+| `'Theme'` | char | `'light'` | Theme preset name |
+| `'LiveInterval'` | double | `5` | Live refresh interval in seconds |
+
+### Properties
+
+| Property | Type | Default | Description |
+|----------|------|---------|-------------|
+| `Name` | char | `''` | Dashboard display name |
+| `Theme` | char | `'light'` | Theme preset name (passed to DashboardTheme) |
+| `LiveInterval` | double | `5` | Live mode polling interval in seconds |
+| `Widgets` | cell | `{}` | Cell array of DashboardWidget subclass instances |
+| `hFigure` | handle | `[]` | Figure handle (created by render) |
+| `Layout` | DashboardLayout | *(auto)* | Grid layout manager |
+| `Toolbar` | DashboardToolbar | `[]` | Toolbar instance (created by render) |
+| `IsLive` | logical | `false` | Whether live mode is active |
+
+### Methods
+
+#### addWidget(type, ...)
+
+Add a widget to the dashboard. The type string determines the widget class. All additional name-value pairs are forwarded to the widget constructor.
+
+```matlab
+d.addWidget('fastplot', 'Title', 'Temperature', 'Position', [1 1 12 4], 'Sensor', sTemp);
+d.addWidget('number', 'Title', 'Pressure', 'Position', [13 1 6 1], 'Sensor', sPress);
+d.addWidget('gauge', 'Title', 'Flow', 'Position', [1 5 8 4], 'Range', [0 100]);
+```
+
+| Type | Widget Class | Description |
+|------|-------------|-------------|
+| `'fastplot'` | FastPlotWidget | Time series plot bound to Sensor, DataStore, inline data, or MAT file |
+| `'number'` | NumberWidget | Big number display with trend arrow |
+| `'status'` | StatusWidget | Colored dot indicator with sensor value |
+| `'text'` | TextWidget | Static text label or section header |
+| `'gauge'` | GaugeWidget | Arc/donut/bar/thermometer gauge |
+| `'table'` | TableWidget | Tabular data display (uitable) |
+| `'rawaxes'` | RawAxesWidget | User-supplied plot function on raw MATLAB axes |
+| `'timeline'` | EventTimelineWidget | Event bars on a timeline |
+
+Position is specified as `[col, row, width, height]` in grid units (24-column grid, row 1 = top). Overlap is resolved automatically by pushing widgets down.
+
+#### removeWidget(idx)
+
+Remove the widget at a given index from the Widgets cell array and delete its graphics.
+
+```matlab
+d.removeWidget(2);
+```
+
+#### render()
+
+Create the figure, toolbar, time panel, layout panels, and render all widgets. If the figure already exists, this is a no-op.
+
+```matlab
+d.render();
+```
+
+#### startLive() / stopLive()
+
+Start or stop live mode. In live mode, a timer calls `refresh()` on every widget at the configured `LiveInterval`, updates the global time range, and refreshes the time panel.
+
+```matlab
+d.startLive();
+% ... later
+d.stopLive();
+```
+
+#### save(filepath)
+
+Serialize the dashboard to a JSON file via DashboardSerializer.
+
+```matlab
+d.save('dashboard.json');
+```
+
+#### exportScript(filepath)
+
+Generate a readable `.m` script from the current dashboard configuration.
+
+```matlab
+d.exportScript('rebuild_dashboard.m');
+```
+
+#### setWidgetPosition(idx, pos)
+
+Change the grid position of a widget by index.
+
+```matlab
+d.setWidgetPosition(1, [1 1 24 6]);
+```
+
+#### rerenderWidgets()
+
+Delete all widget panels and recreate them. Useful after changing positions or themes.
+
+#### updateGlobalTimeRange()
+
+Scan all widgets for data time bounds and update the time control sliders.
+
+#### broadcastTimeRange(tStart, tEnd)
+
+Push a time range to all widgets that have `UseGlobalTime = true`.
+
+#### resetGlobalTime()
+
+Re-attach all widgets to global time control and apply the current slider positions.
+
+### Static Methods
+
+#### DashboardEngine.load(filepath)
+
+Load a dashboard from a JSON file and reconstruct all widgets.
+
+```matlab
+d = DashboardEngine.load('dashboard.json');
+d.render();
+```
+
+Optional name-value pair `'SensorResolver'` accepts a function handle `@(name)` that returns a Sensor object by name, enabling Sensor rebinding on load.
+
+```matlab
+d = DashboardEngine.load('dashboard.json', 'SensorResolver', @(n) SensorRegistry.get(n));
+```
+
+### Usage Example
+
+```matlab
+d = DashboardEngine('Process Monitor');
+d.Theme = 'dark';
+
+d.addWidget('fastplot', 'Position', [1 1 16 8], 'Sensor', sTemp);
+d.addWidget('number', 'Title', 'Temperature', 'Position', [17 1 8 2], ...
+    'Sensor', sTemp, 'Units', 'degF');
+d.addWidget('gauge', 'Title', 'Pressure', 'Position', [17 3 8 6], ...
+    'Sensor', sPress, 'Range', [0 100], 'Units', 'psi');
+
+d.render();
+d.save('my_dashboard.json');
+```
+
+---
+
+## DashboardBuilder
+
+Edit mode overlay for the dashboard GUI. Provides drag/resize overlays, a widget palette sidebar, and a properties panel. Activated via the Edit button in DashboardToolbar.
+
+**Superclass:** `handle`
+
+**Source:** `libs/Dashboard/DashboardBuilder.m`
+
+### Constructor
+
+```matlab
+builder = DashboardBuilder(engine);
+```
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `engine` | DashboardEngine | The engine instance to edit |
+
+### Properties
+
+| Property | Type | Default | Description |
+|----------|------|---------|-------------|
+| `IsActive` | logical | `false` | Whether edit mode is currently active |
+| `SelectedIdx` | double | `0` | Index of the currently selected widget |
+
+### Methods
+
+#### enterEditMode()
+
+Activate edit mode. Creates palette sidebar, properties panel, and per-widget drag/resize overlays.
+
+```matlab
+builder.enterEditMode();
+```
+
+#### exitEditMode()
+
+Deactivate edit mode. Removes sidebars, overlays, and restores the layout.
+
+```matlab
+builder.exitEditMode();
+```
+
+#### addWidget(type)
+
+Add a new widget of the given type via the palette. Finds the next available grid slot and creates the widget.
+
+```matlab
+builder.addWidget('number');
+```
+
+Available types in the palette: `'fastplot'`, `'number'`, `'status'`, `'text'`, `'gauge'`, `'table'`, `'rawaxes'`, `'timeline'`.
+
+#### selectWidget(idx)
+
+Select a widget by index. Highlights the overlay and populates the properties panel.
+
+#### deleteWidget(idx) / deleteSelected()
+
+Remove a widget by index or remove the currently selected widget.
+
+#### applyProperties()
+
+Apply changes from the properties panel (title, position, axis labels, data source) to the selected widget and re-layout.
+
+### Edit Mode Features
+
+- **Palette sidebar** (left): click buttons to add new widgets
+- **Properties panel** (right): edit title, position (col/row/width/height), axis labels, and data source (None/Sensor/MAT File/Static)
+- **Drag handles**: drag widgets to reposition them on the grid
+- **Resize handles**: resize widgets by dragging the bottom-right corner
+- **Ghost preview**: translucent rectangle shows the target position during drag
+
+---
+
+## DashboardWidget (Base Class)
+
+Abstract base class for all dashboard widgets.
+
+**Superclass:** `handle`
+
+**Source:** `libs/Dashboard/DashboardWidget.m`
+
+### Properties
+
+| Property | Type | Default | Description |
+|----------|------|---------|-------------|
+| `Title` | char | `''` | Widget title displayed in header |
+| `Position` | 1x4 double | `[1 1 6 2]` | `[col, row, width, height]` in grid units |
+| `ThemeOverride` | struct | `struct()` | Per-widget theme overrides (merged on top of dashboard theme) |
+| `UseGlobalTime` | logical | `true` | Whether this widget responds to global time controls |
+| `Description` | char | `''` | Optional tooltip text |
+| `SensorObj` | Sensor or `[]` | `[]` | Sensor object for data binding |
+| `Type` | char | *(dependent)* | Widget type string (from `getType()`) |
+
+### Abstract Methods
+
+All subclasses must implement:
+
+| Method | Description |
+|--------|-------------|
+| `render(parentPanel)` | Create graphics objects inside the panel |
+| `refresh()` | Update data/display (called by live timer) |
+| `configure()` | Open properties UI for edit mode |
+| `getType()` | Return widget type string |
+
+### Shared Methods
+
+| Method | Description |
+|--------|-------------|
+| `toStruct()` | Serialize widget to a struct for JSON export |
+| `setTimeRange(tStart, tEnd)` | Override in subclasses for global time |
+| `getTimeRange()` | Override in subclasses to report data bounds |
+
+---
+
+## FastPlotWidget
+
+Dashboard widget wrapping a FastPlot instance. Supports Sensor binding, DataStore binding, inline data, and MAT file loading.
+
+**Source:** `libs/Dashboard/FastPlotWidget.m`
+
+### Constructor
+
+```matlab
+w = FastPlotWidget('Sensor', sensorObj);
+w = FastPlotWidget('DataStore', dsObj);
+w = FastPlotWidget('XData', x, 'YData', y);
+w = FastPlotWidget('File', 'data.mat', 'XVar', 'x', 'YVar', 'y');
+```
+
+### Properties
+
+| Property | Type | Default | Description |
+|----------|------|---------|-------------|
+| `SensorObj` | Sensor | `[]` | Sensor for data binding (thresholds apply automatically) |
+| `DataStoreObj` | FastPlotDataStore | `[]` | Disk-backed data store |
+| `XData` | double | `[]` | Inline X data |
+| `YData` | double | `[]` | Inline Y data |
+| `File` | char | `''` | Path to MAT file |
+| `XVar` | char | `''` | X variable name in MAT file |
+| `YVar` | char | `''` | Y variable name in MAT file |
+| `XLabel` | char | `''` | X-axis label (auto-set from Sensor) |
+| `YLabel` | char | `''` | Y-axis label (auto-set from Sensor) |
+| `Thresholds` | char | `'auto'` | Threshold display mode |
+
+Default position: `[1 1 12 3]`.
+
+Responds to global time via `setTimeRange()` (sets xlim). Manual zoom/pan detaches from global time automatically.
+
+---
+
+## GaugeWidget
+
+Gauge with arc, donut, bar, and thermometer display styles.
+
+**Source:** `libs/Dashboard/GaugeWidget.m`
+
+### Constructor
+
+```matlab
+w = GaugeWidget('Title', 'Pressure', 'ValueFcn', @() getPressure(), ...
+    'Range', [0 100], 'Units', 'bar');
+w = GaugeWidget('Sensor', mySensor, 'Style', 'donut');
+```
+
+### Properties
+
+| Property | Type | Default | Description |
+|----------|------|---------|-------------|
+| `ValueFcn` | function_handle | `[]` | Callback returning a scalar value |
+| `Range` | 1x2 double | `[0 100]` | Display range `[min max]` (auto-derived from Sensor thresholds if bound) |
+| `Units` | char | `''` | Unit label (auto-derived from Sensor if bound) |
+| `StaticValue` | double | `[]` | Fixed value (no callback needed) |
+| `Style` | char | `'arc'` | Display style: `'arc'`, `'donut'`, `'bar'`, `'thermometer'` |
+| `SensorObj` | Sensor | `[]` | Sensor binding (uses `Y(end)` as current value) |
+
+Default position: `[1 1 6 4]`.
+
+Data priority: SensorObj > ValueFcn > StaticValue.
+
+Color is derived from Sensor threshold rules when bound, otherwise uses fractional position in range.
+
+---
+
+## NumberWidget
+
+Big number display with label and trend indicator.
+
+**Source:** `libs/Dashboard/NumberWidget.m`
+
+### Constructor
+
+```matlab
+w = NumberWidget('Title', 'Temp', 'ValueFcn', @() readTemp(), 'Units', 'degC');
+w = NumberWidget('Sensor', mySensor, 'Units', 'psi', 'Format', '%.0f');
+```
+
+### Properties
+
+| Property | Type | Default | Description |
+|----------|------|---------|-------------|
+| `ValueFcn` | function_handle | `[]` | Callback returning scalar or struct with `value`, `unit`, `trend` fields |
+| `Units` | char | `''` | Unit label string (auto-derived from Sensor) |
+| `Format` | char | `'%.1f'` | sprintf format string |
+| `StaticValue` | double | `[]` | Fixed value |
+| `SensorObj` | Sensor | `[]` | Sensor binding (uses `Y(end)`, computes trend from recent data) |
+
+Default position: `[1 1 6 1]`.
+
+Layout: horizontal `[Title | Value+Trend | Units]` with adaptive font sizes based on panel height.
+
+---
+
+## StatusWidget
+
+Colored dot indicator showing sensor health.
+
+**Source:** `libs/Dashboard/StatusWidget.m`
+
+### Constructor
+
+```matlab
+w = StatusWidget('Sensor', sensorObj);
+w = StatusWidget('Title', 'Pump 1', 'StatusFcn', @() 'ok');
+w = StatusWidget('Title', 'Valve', 'StaticStatus', 'warning');
+```
+
+### Properties
+
+| Property | Type | Default | Description |
+|----------|------|---------|-------------|
+| `StatusFcn` | function_handle | `[]` | Callback returning `'ok'`, `'warning'`, or `'alarm'` |
+| `StaticStatus` | char | `''` | Fixed status string |
+| `SensorObj` | Sensor | `[]` | Sensor binding (status derived from threshold rules) |
+
+Default position: `[1 1 4 1]`.
+
+When Sensor-bound, status is automatically derived by checking the latest data point against all threshold rules. The dot color reflects the worst violation (green=ok, amber=warning, red=alarm).
+
+---
+
+## TextWidget
+
+Static text label or section header.
+
+**Source:** `libs/Dashboard/TextWidget.m`
+
+### Constructor
+
+```matlab
+w = TextWidget('Title', 'Section A', 'Content', 'Description text');
+```
+
+### Properties
+
+| Property | Type | Default | Description |
+|----------|------|---------|-------------|
+| `Content` | char | `''` | Body text |
+| `FontSize` | double | `0` | Font size (0 = auto from panel height) |
+| `Alignment` | char | `'left'` | Text alignment: `'left'`, `'center'`, `'right'` |
+
+Default position: `[1 1 6 1]`.
+
+---
+
+## TableWidget
+
+Tabular data display using uitable.
+
+**Source:** `libs/Dashboard/TableWidget.m`
+
+### Constructor
+
+```matlab
+w = TableWidget('Title', 'Data', 'DataFcn', @() getData());
+w = TableWidget('Title', 'Static', 'Data', {{'A',1;'B',2}}, 'ColumnNames', {'Name','Value'});
+w = TableWidget('Sensor', sensorObj);
+w = TableWidget('Sensor', sensorObj, 'Mode', 'events', 'EventStoreObj', store);
+```
+
+### Properties
+
+| Property | Type | Default | Description |
+|----------|------|---------|-------------|
+| `DataFcn` | function_handle | `[]` | Callback returning cell array of table data |
+| `Data` | cell | `{}` | Static table data |
+| `ColumnNames` | cell | `{}` | Column header names |
+| `Mode` | char | `'data'` | `'data'` (sensor X/Y rows) or `'events'` (event log rows) |
+| `N` | double | `10` | Number of rows to display |
+| `EventStoreObj` | EventStore | `[]` | EventStore for event mode |
+| `SensorObj` | Sensor | `[]` | Sensor binding (last N data rows) |
+
+Default position: `[1 1 8 2]`.
+
+---
+
+## RawAxesWidget
+
+User-supplied plot function on raw MATLAB axes.
+
+**Source:** `libs/Dashboard/RawAxesWidget.m`
+
+### Constructor
+
+```matlab
+w = RawAxesWidget('Title', 'Histogram', ...
+    'PlotFcn', @(ax) histogram(ax, randn(1,1000)));
+w = RawAxesWidget('Sensor', sensorObj, ...
+    'PlotFcn', @(ax, sensor) plot(ax, sensor.X, sensor.Y));
+```
+
+### Properties
+
+| Property | Type | Default | Description |
+|----------|------|---------|-------------|
+| `PlotFcn` | function_handle | `[]` | Plot function: `@(ax)`, `@(ax, sensor)`, or `@(ax, sensor, tRange)` |
+| `DataRangeFcn` | function_handle | `[]` | `@()` returning `[tMin tMax]` for global time range detection |
+| `SensorObj` | Sensor | `[]` | Sensor binding (passed to PlotFcn) |
+
+Default position: `[1 1 8 2]`.
+
+When bound to a Sensor, the `PlotFcn` receives `(ax, sensor)` or `(ax, sensor, timeRange)` depending on its nargin. Without a Sensor, it receives `(ax)` or `(ax, timeRange)`.
+
+---
+
+## EventTimelineWidget
+
+Displays events as colored bars on a horizontal timeline with sensor lanes.
+
+**Source:** `libs/Dashboard/EventTimelineWidget.m`
+
+### Constructor
+
+```matlab
+w = EventTimelineWidget('Title', 'Events', 'EventStoreObj', store);
+w = EventTimelineWidget('Title', 'Events', 'EventFcn', @() getEvents());
+w = EventTimelineWidget('Title', 'Events', 'Events', eventArray);
+```
+
+### Properties
+
+| Property | Type | Default | Description |
+|----------|------|---------|-------------|
+| `EventStoreObj` | EventStore | `[]` | EventStore handle (primary data source) |
+| `Events` | struct array or Event array | `[]` | Static events |
+| `EventFcn` | function_handle | `[]` | Callback returning events |
+| `FilterSensors` | cell | `{}` | Cell array of sensor names to filter |
+| `ColorSource` | char | `'event'` | `'event'` (use event color field) or `'theme'` (use theme colors) |
+
+Default position: `[1 1 24 2]` (full width).
+
+Events must be a struct array with fields: `startTime`, `endTime`, `label`, `color` (optional). When bound to EventStoreObj, Event objects are automatically converted to the struct format. When static Event objects are provided, they are also auto-converted.
+
+Data source priority: EventStoreObj > EventFcn > Events (static).
+
+---
+
+## DashboardSerializer
+
+JSON load/save and `.m` script export for dashboard configurations.
+
+**Source:** `libs/Dashboard/DashboardSerializer.m`
+
+### Static Methods
+
+#### save(config, filepath)
+
+Write a dashboard config struct to a JSON file.
+
+```matlab
+config = DashboardSerializer.widgetsToConfig(name, theme, liveInterval, widgets);
+DashboardSerializer.save(config, filepath);
+```
+
+#### load(filepath)
+
+Read a dashboard config from a JSON file. Returns a struct with fields: `name`, `theme`, `liveInterval`, `grid`, `widgets`.
+
+```matlab
+config = DashboardSerializer.load('dashboard.json');
+```
+
+#### widgetsToConfig(name, theme, liveInterval, widgets)
+
+Build a config struct from widget objects. Each widget is serialized via its `toStruct()` method.
+
+```matlab
+config = DashboardSerializer.widgetsToConfig('My Dashboard', 'dark', 5, widgets);
+```
+
+#### configToWidgets(config, resolver)
+
+Create widget objects from a config struct. Optional `resolver` is a function handle `@(name)` that returns a Sensor object by name.
+
+```matlab
+widgets = DashboardSerializer.configToWidgets(config);
+widgets = DashboardSerializer.configToWidgets(config, @(n) SensorRegistry.get(n));
+```
+
+#### exportScript(config, filepath)
+
+Generate a readable `.m` script that rebuilds the dashboard from the config.
+
+```matlab
+DashboardSerializer.exportScript(config, 'rebuild.m');
+```
+
+---
+
+## DashboardLayout
+
+Manages 24-column responsive grid positioning with scrollable canvas.
+
+**Source:** `libs/Dashboard/DashboardLayout.m`
+
+### Constructor
+
+```matlab
+layout = DashboardLayout();
+```
+
+### Properties
+
+| Property | Type | Default | Description |
+|----------|------|---------|-------------|
+| `Columns` | double | `24` | Number of grid columns |
+| `TotalRows` | double | `4` | Total number of rows (auto-calculated from widgets) |
+| `ContentArea` | 1x4 double | `[0 0 1 1]` | Normalized content area `[x y w h]` |
+| `Padding` | 1x4 double | `[0.02 0.02 0.02 0.02]` | Edge padding `[left bottom right top]` |
+| `GapH` | double | `0.008` | Horizontal gap between cells |
+| `GapV` | double | `0.015` | Vertical gap between cells |
+| `RowHeight` | double | `0.22` | Height of one grid row (auto-tuned to square cells) |
+| `ScrollbarWidth` | double | `0.015` | Width of the scrollbar when needed |
+
+### Methods
+
+| Method | Description |
+|--------|-------------|
+| `computePosition(gridPos)` | Convert `[col row width height]` to normalized canvas coordinates |
+| `createPanels(hFigure, widgets, theme)` | Create viewport, canvas, scrollbar, and widget panels |
+| `resolveOverlap(pos, existingPositions)` | Push a new widget down to avoid overlap |
+| `calculateMaxRow(widgets)` | Find the maximum row extent |
+| `overlaps(posA, posB)` | Check if two grid positions overlap |
+
+When content exceeds the viewport height, a scrollbar is automatically created and mouse wheel scrolling is enabled.
+
+---
+
+## DashboardTheme
+
+Returns a theme struct with all FastPlotTheme fields plus dashboard-specific styling.
+
+**Source:** `libs/Dashboard/DashboardTheme.m` (function, not a class)
+
+### Usage
+
+```matlab
+theme = DashboardTheme();              % default preset
+theme = DashboardTheme('dark');        % named preset
+theme = DashboardTheme('dark', 'DashboardBackground', [0.1 0.1 0.2]);
+```
+
+### Dashboard-Specific Fields
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `DashboardBackground` | 1x3 double | Figure background color |
+| `WidgetBackground` | 1x3 double | Widget panel background |
+| `WidgetBorderColor` | 1x3 double | Widget border color |
+| `WidgetBorderWidth` | double | Widget border width (default 1) |
+| `ToolbarBackground` | 1x3 double | Toolbar background color |
+| `ToolbarFontColor` | 1x3 double | Toolbar text color |
+| `DragHandleColor` | 1x3 double | Edit mode drag handle color |
+| `DropZoneColor` | 1x3 double | Edit mode drop zone color |
+| `GridLineColor` | 1x3 double | Edit mode grid overlay color |
+| `HeaderFontSize` | double | Dashboard header font size (14) |
+| `WidgetTitleFontSize` | double | Widget title font size (11) |
+| `StatusOkColor` | 1x3 double | Green `[0.31 0.80 0.64]` |
+| `StatusWarnColor` | 1x3 double | Amber `[0.91 0.63 0.27]` |
+| `StatusAlarmColor` | 1x3 double | Red `[0.91 0.27 0.38]` |
+| `GaugeArcWidth` | double | Gauge arc line width (8) |
+| `KpiFontSize` | double | KPI/number font size (28) |
+
+Supported presets: `'default'`, `'dark'`, `'light'`, `'industrial'`, `'scientific'`, `'ocean'`.
+
+---
+
+## DashboardToolbar
+
+Global toolbar for dashboard controls. Sits at the top of the dashboard figure.
+
+**Source:** `libs/Dashboard/DashboardToolbar.m`
+
+### Constructor
+
+```matlab
+toolbar = DashboardToolbar(engine, hFigure, theme);
+```
+
+Created automatically by `DashboardEngine.render()`.
+
+### Properties
+
+| Property | Type | Default | Description |
+|----------|------|---------|-------------|
+| `Height` | double | `0.04` | Normalized height of the toolbar |
+| `Engine` | DashboardEngine | *(from constructor)* | The engine this toolbar controls |
+| `Builder` | DashboardBuilder | `[]` | Builder instance (created on first Edit click) |
+
+### Toolbar Controls
+
+| Control | Type | Description |
+|---------|------|-------------|
+| Title | edit text | Editable dashboard name (updates `Engine.Name`) |
+| Sync | pushbutton | Reset all widgets to global time range |
+| Live | togglebutton | Toggle live mode on/off |
+| Edit | pushbutton | Enter/exit edit mode (toggles DashboardBuilder) |
+| Save | pushbutton | Save dashboard to JSON (opens file dialog) |
+| Export | pushbutton | Export as `.m` script (opens file dialog) |
+| Last update | text | Shows timestamp of last live update |
+
+### Methods
+
+| Method | Description |
+|--------|-------------|
+| `setLastUpdateTime(t)` | Update the last-update label with a datenum timestamp |
+| `getContentArea()` | Return the content area below the toolbar |
+
+---
+
 ## See Also
 
 - [[API Reference: FastPlot]] -- Core plotting class
 - [[API Reference: Themes]] -- Theme presets and customization
 - [[API Reference: Sensors]] -- Sensor configuration and registry
+- [[Dashboard Engine Guide]] -- Step-by-step guide to building dashboards
