@@ -72,6 +72,10 @@ RESETGLOBALTIME Re-attach all widgets to global time and apply.
 
 ### Static Methods
 
+#### `DashboardEngine.types = widgetTypes()`
+
+WIDGETTYPES List supported widget type strings.
+
 #### `DashboardEngine.obj = load(filepath, varargin)`
 
 ---
@@ -155,7 +159,8 @@ obj = DashboardWidget(varargin)
 | ThemeOverride | `struct()` | Per-widget theme overrides (merged on top of dashboard theme) |
 | UseGlobalTime | `true` | false when user manually zooms this widget |
 | Description | `''` | Optional tooltip text shown via info icon hover |
-| SensorObj | `[]` | Sensor object for data binding (primary source) |
+| Sensor | `[]` | Sensor object for data binding (primary source) |
+| ParentTheme | `[]` | Theme inherited from DashboardEngine |
 
 ### Methods
 
@@ -251,8 +256,6 @@ w = GaugeWidget('Title', 'Pressure', 'ValueFcn', @() getPressure(), ...
 obj = GaugeWidget(varargin)
 ```
 
-Rename 'Sensor' shorthand to 'SensorObj' for base class
-
 ### Properties
 
 | Property | Default | Description |
@@ -296,8 +299,6 @@ w = NumberWidget('Title', 'Temp', 'ValueFcn', @() readTemp(), 'Units', 'degC');
 ```matlab
 obj = NumberWidget(varargin)
 ```
-
-Map 'Sensor' shorthand to 'SensorObj'
 
 ### Properties
 
@@ -343,8 +344,6 @@ Sensor-first:
 ```matlab
 obj = StatusWidget(varargin)
 ```
-
-Map 'Sensor' shorthand to 'SensorObj'
 
 ### Properties
 

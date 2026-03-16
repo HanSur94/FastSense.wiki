@@ -215,7 +215,7 @@ ONLIVETIMERPUBLIC Public wrapper for testing live timer callback.
 SETLINEMETADATA Set metadata on a line after construction.
   fp.SETLINEMETADATA(lineIdx, meta) attaches or replaces the
   metadata struct on the specified line. Primarily used by
-  FastPlotFigure to attach metadata loaded from a separate
+  FastPlotGrid to attach metadata loaded from a separate
   file after the plot has been rendered.
 
 #### `setViolationsVisible(obj, on)`
@@ -247,6 +247,12 @@ LINEXRANGE Return X endpoints for line i.
 
 ### Static Methods
 
+#### `FastPlot.fp = plot(x, y, varargin)`
+
+PLOT One-liner convenience for quick plotting.
+  FastPlot.plot(x, y)
+  FastPlot.plot(x, y, 'DisplayName', 'Signal', 'Theme', 'dark')
+
 #### `FastPlot.resetDefaults()`
 
 RESETDEFAULTS Force reload of FastPlotDefaults on next use.
@@ -265,181 +271,11 @@ DISTFIG Distribute figure windows across the screen.
 
 ---
 
-## `FastPlotFigure` --- Tiled layout manager for FastPlot dashboards.
+## `FastPlotDock` --- Tabbed container for multiple FastPlotGrid dashboards.
 
 > Inherits from: `handle`
 
-Creates a grid of FastPlot tiles in a single figure window with
-  configurable spacing, per-tile theme overrides, and tile spanning.
-  Supports live mode that synchronizes file polling across all tiles.
-
-  fig = FastPlotFigure(rows, cols)
-  fig = FastPlotFigure(rows, cols, 'Theme', 'dark')
-  fig = FastPlotFigure(rows, cols, 'ParentFigure', hFig)
-
-### Constructor
-
-```matlab
-obj = FastPlotFigure(rows, cols, varargin)
-```
-
-FASTPLOTFIGURE Construct a tiled dashboard.
-  fig = FastPlotFigure(rows, cols)
-  fig = FastPlotFigure(rows, cols, 'Theme', 'dark')
-
-### Properties
-
-| Property | Default | Description |
-|----------|---------|-------------|
-| Grid | `[1 1]` | [rows, cols] |
-| Theme | `[]` | FastPlotTheme struct |
-| hFigure | `[]` | figure handle |
-| ParentFigure | `[]` | external figure handle (skip figure creation) |
-| ContentOffset | `[0 0 1 1]` | [left bottom width height] normalized content area |
-| LiveViewMode | `''` | 'preserve' \| 'follow' \| 'reset' |
-| LiveFile | `''` | path to .mat file |
-| LiveUpdateFcn | `[]` | @(fig, data) callback |
-| LiveIsActive | `false` | whether polling is running |
-| LiveInterval | `2.0` | poll interval in seconds |
-| MetadataFile | `''` | path to metadata .mat file |
-| MetadataVars | `{}` | variable names to extract |
-| MetadataLineIndex | `1` | line index within the tile |
-| MetadataTileIndex | `1` | which tile to attach metadata to |
-| ShowProgress | `true` | show console progress bar during renderAll |
-| Padding | `[0.06 0.04 0.01 0.02]` | [left bottom right top] normalized |
-| GapH | `0.03` | horizontal gap between tiles |
-| GapV | `0.06` | vertical gap between tiles |
-
-### Methods
-
-#### `fp = tile(obj, n)`
-
-TILE Get or create the FastPlot instance for tile n.
-  fp = fig.tile(n) returns the FastPlot for tile n, creating
-  it (and its axes) on first access. Tile themes are merged
-  from the figure theme and any per-tile overrides.
-
-#### `ax = axes(obj, n)`
-
-AXES Get or create a raw MATLAB axes for tile n.
-  ax = fig.axes(n) returns a themed MATLAB axes handle at the
-  position for tile n. Use for non-FastPlot plot types (bar,
-  scatter, histogram, stem, etc.). The axes gets theme colors
-  applied but no FastPlot optimization.
-
-#### `hp = tilePanel(obj, n)`
-
-TILEPANEL  Get or create a uipanel for tile n.
-  hp = fig.tilePanel(n) returns a uipanel handle at the
-  computed grid position for tile n. Use this to embed
-  composite widgets (e.g. SensorDetailPlot) into a tile.
-
-#### `setTileSpan(obj, n, span)`
-
-SETTILESPAN Set the row/column span for tile n.
-  fig.setTileSpan(n, span) configures tile n to occupy
-  multiple rows and/or columns in the grid layout.
-
-#### `setTileTheme(obj, n, themeOverrides)`
-
-SETTILETHEME Set per-tile theme overrides.
-  fig.setTileTheme(n, themeOverrides) stores a partial theme
-  struct for tile n. When the tile is created or re-themed,
-  these overrides are merged on top of the figure-level theme.
-
-#### `tileTitle(obj, n, str)`
-
-TILETITLE Set title for tile n.
-  fig.tileTitle(n, str) sets the axes title on tile n using
-  the figure theme's TitleFontSize and ForegroundColor.
-  Can be called before or after render().
-
-#### `tileXLabel(obj, n, str)`
-
-TILEXLABEL Set xlabel for tile n.
-  fig.tileXLabel(n, str) sets the X-axis label on tile n
-  using the figure theme's ForegroundColor.
-  Can be called before or after render().
-
-#### `tileYLabel(obj, n, str)`
-
-TILEYLABEL Set ylabel for tile n.
-  fig.tileYLabel(n, str) sets the Y-axis label on tile n
-  using the figure theme's ForegroundColor.
-  Can be called before or after render().
-
-#### `renderAll(obj, parentProgressBar)`
-
-RENDERALL Render all tiles that haven't been rendered yet.
-  fig.renderAll() renders all tiles and makes the figure visible.
-  fig.renderAll(parentProgressBar) renders as a child of a
-  dock or parent progress context (skips figure show/drawnow).
-
-#### `render(obj)`
-
-RENDER Alias for renderAll.
-  fig.render() is a convenience alias for fig.renderAll().
-
-#### `reapplyTheme(obj)`
-
-REAPPLYTHEME Re-apply theme to figure and all rendered tiles.
-  fig.reapplyTheme() updates the figure background and
-  propagates the current Theme to every rendered tile.
-  Per-tile theme overrides (from setTileTheme) are merged
-  on top of the figure-level theme before propagation.
-
-#### `startLive(obj, filepath, updateFcn, varargin)`
-
-STARTLIVE Start live mode on the dashboard.
-  fig.startLive(filepath, updateFcn)
-  fig.startLive(filepath, updateFcn, 'Interval', 1)
-
-#### `stopLive(obj)`
-
-STOPLIVE Stop live polling.
-  fig.stopLive() stops and deletes the internal timer, then
-  sets LiveIsActive to false. Safe to call when not active.
-
-#### `refresh(obj)`
-
-REFRESH Manual one-shot reload.
-  fig.refresh() loads the LiveFile, calls LiveUpdateFcn,
-  and reloads the metadata file if configured. Errors if
-  no live source has been configured via startLive().
-
-#### `setViewMode(obj, mode)`
-
-SETVIEWMODE Set view mode on all tiles.
-  fig.setViewMode(mode) sets LiveViewMode on the figure and
-  propagates it to every non-empty tile.
-
-#### `runLive(obj)`
-
-RUNLIVE Blocking poll loop for live mode (Octave compatibility).
-  fig.runLive() enters a blocking while-loop that polls
-  LiveFile at LiveInterval. On MATLAB, this is a no-op if
-  the timer is already running. On Octave (which lacks the
-  timer object), this provides equivalent functionality.
-  The loop exits when LiveIsActive becomes false or the
-  figure is closed. An onCleanup guard calls stopLive().
-
-#### `pos = computeTilePosition(obj, n)`
-
-COMPUTETILEPOSITION Calculate normalized [x y w h] for tile n.
-  pos = computeTilePosition(obj, n) computes the normalized
-  position vector for tile n, accounting for grid position,
-  Padding, GapH, GapV, tile spanning (TileSpans), and
-  ContentOffset. Tiles are numbered in row-major order with
-  top-left origin, then converted to MATLAB's bottom-left
-  coordinate system.
-
----
-
-## `FastPlotDock` --- Tabbed container for multiple FastPlotFigure dashboards.
-
-> Inherits from: `handle`
-
-Manages multiple FastPlotFigure instances as switchable tabs in a
+Manages multiple FastPlotGrid instances as switchable tabs in a
   single window. Each tab has its own panel, toolbar, close button,
   and undock button. Tabs can be dynamically added, removed, or
   popped out into standalone figures.
@@ -472,8 +308,8 @@ FASTPLOTDOCK Construct a tabbed dock container.
 
 #### `addTab(obj, fig, name)`
 
-ADDTAB Register a FastPlotFigure as a tab.
-  dock.addTab(fig, name) adds a FastPlotFigure as a new tab
+ADDTAB Register a FastPlotGrid as a tab.
+  dock.addTab(fig, name) adds a FastPlotGrid as a new tab
   in the dock. The figure's ParentFigure and hFigure are
   redirected to the dock's shared figure. A uipanel is created
   for the tab's content, offset below the tab bar.
@@ -499,7 +335,7 @@ RENDERALL Eagerly render all tabs with hierarchical progress.
 SELECTTAB Switch to tab n, rendering it lazily if needed.
   dock.selectTab(n) hides the currently active tab, renders
   tab n if it hasn't been rendered yet, rebinds the shared
-  toolbar to the new tab's FastPlotFigure, and shows tab n.
+  toolbar to the new tab's FastPlotGrid, and shows tab n.
 
 #### `removeTab(obj, n)`
 
@@ -535,12 +371,12 @@ RECOMPUTELAYOUT Reposition tab, undock, and close buttons on resize.
 REAPPLYTHEME Re-apply theme to dock, tab bar, panels, and all tabs.
   dock.reapplyTheme() updates the figure background, re-styles
   all tab/undock/close buttons, updates panel backgrounds, and
-  propagates the theme to every tab's FastPlotFigure (calling
+  propagates the theme to every tab's FastPlotGrid (calling
   reapplyTheme on rendered figures).
 
 ---
 
-## `FastPlotToolbar` --- Interactive toolbar for FastPlot and FastPlotFigure.
+## `FastPlotToolbar` --- Interactive toolbar for FastPlot and FastPlotGrid.
 
 > Inherits from: `handle`
 
@@ -550,7 +386,7 @@ Adds a uitoolbar with data cursor, crosshair, grid/legend toggles,
   enhanced tooltips.
 
   tb = FastPlotToolbar(fp)   — attach to a FastPlot instance
-  tb = FastPlotToolbar(fig)  — attach to a FastPlotFigure instance
+  tb = FastPlotToolbar(fig)  — attach to a FastPlotGrid instance
 
   Toolbar buttons:
     Data Cursor  — click to snap to nearest data point, shows value
@@ -572,7 +408,7 @@ obj = FastPlotToolbar(target)
 
 FASTPLOTTOOLBAR Construct and attach a toolbar to a plot target.
   tb = FastPlotToolbar(fp)   — FastPlot instance
-  tb = FastPlotToolbar(fig)  — FastPlotFigure instance
+  tb = FastPlotToolbar(fig)  — FastPlotGrid instance
 
 ### Methods
 
@@ -901,4 +737,177 @@ FINISH Set progress to 100 %, freeze, and mark the bar done.
   (if not already frozen), and sets IsStarted to false. This
   is a convenience shortcut equivalent to calling
   pb.update(total, total) followed by pb.freeze().
+
+---
+
+## `FastPlotGrid` --- Tiled layout manager for FastPlot dashboards.
+
+> Inherits from: `handle`
+
+Creates a grid of FastPlot tiles in a single figure window with
+  configurable spacing, per-tile theme overrides, and tile spanning.
+  Supports live mode that synchronizes file polling across all tiles.
+
+  For widget-based dashboards with gauges, numbers, status indicators,
+  and edit mode, see DashboardEngine.
+
+  fig = FastPlotGrid(rows, cols)
+  fig = FastPlotGrid(rows, cols, 'Theme', 'dark')
+  fig = FastPlotGrid(rows, cols, 'ParentFigure', hFig)
+
+### Constructor
+
+```matlab
+obj = FastPlotGrid(rows, cols, varargin)
+```
+
+FASTPLOTGRID Construct a tiled dashboard.
+  fig = FastPlotGrid(rows, cols)
+  fig = FastPlotGrid(rows, cols, 'Theme', 'dark')
+
+### Properties
+
+| Property | Default | Description |
+|----------|---------|-------------|
+| Grid | `[1 1]` | [rows, cols] |
+| Theme | `[]` | FastPlotTheme struct |
+| hFigure | `[]` | figure handle |
+| ParentFigure | `[]` | external figure handle (skip figure creation) |
+| ContentOffset | `[0 0 1 1]` | [left bottom width height] normalized content area |
+| LiveViewMode | `''` | 'preserve' \| 'follow' \| 'reset' |
+| LiveFile | `''` | path to .mat file |
+| LiveUpdateFcn | `[]` | @(fig, data) callback |
+| LiveIsActive | `false` | whether polling is running |
+| LiveInterval | `2.0` | poll interval in seconds |
+| MetadataFile | `''` | path to metadata .mat file |
+| MetadataVars | `{}` | variable names to extract |
+| MetadataLineIndex | `1` | line index within the tile |
+| MetadataTileIndex | `1` | which tile to attach metadata to |
+| ShowProgress | `true` | show console progress bar during renderAll |
+| Padding | `[0.06 0.04 0.01 0.02]` | [left bottom right top] normalized |
+| GapH | `0.03` | horizontal gap between tiles |
+| GapV | `0.06` | vertical gap between tiles |
+
+### Methods
+
+#### `fp = tile(obj, n)`
+
+TILE Get or create the FastPlot instance for tile n.
+  fp = fig.tile(n) returns the FastPlot for tile n, creating
+  it (and its axes) on first access. Tile themes are merged
+  from the figure theme and any per-tile overrides.
+
+#### `ax = axes(obj, n)`
+
+AXES Get or create a raw MATLAB axes for tile n.
+  ax = fig.axes(n) returns a themed MATLAB axes handle at the
+  position for tile n. Use for non-FastPlot plot types (bar,
+  scatter, histogram, stem, etc.). The axes gets theme colors
+  applied but no FastPlot optimization.
+
+#### `hp = tilePanel(obj, n)`
+
+TILEPANEL  Get or create a uipanel for tile n.
+  hp = fig.tilePanel(n) returns a uipanel handle at the
+  computed grid position for tile n. Use this to embed
+  composite widgets (e.g. SensorDetailPlot) into a tile.
+
+#### `setTileSpan(obj, n, span)`
+
+SETTILESPAN Set the row/column span for tile n.
+  fig.setTileSpan(n, span) configures tile n to occupy
+  multiple rows and/or columns in the grid layout.
+
+#### `setTileTheme(obj, n, themeOverrides)`
+
+SETTILETHEME Set per-tile theme overrides.
+  fig.setTileTheme(n, themeOverrides) stores a partial theme
+  struct for tile n. When the tile is created or re-themed,
+  these overrides are merged on top of the figure-level theme.
+
+#### `setTileTitle(obj, n, str)`
+
+SETTILETITLE Set title for tile n.
+  fig.setTileTitle(n, str) sets the axes title on tile n using
+  the figure theme's TitleFontSize and ForegroundColor.
+  Can be called before or after render().
+
+#### `setTileXLabel(obj, n, str)`
+
+SETTILEXLABEL Set xlabel for tile n.
+  fig.setTileXLabel(n, str) sets the X-axis label on tile n
+  using the figure theme's ForegroundColor.
+  Can be called before or after render().
+
+#### `setTileYLabel(obj, n, str)`
+
+SETTILEYLABEL Set ylabel for tile n.
+  fig.setTileYLabel(n, str) sets the Y-axis label on tile n
+  using the figure theme's ForegroundColor.
+  Can be called before or after render().
+
+#### `renderAll(obj, parentProgressBar)`
+
+RENDERALL Render all tiles that haven't been rendered yet.
+  fig.renderAll() renders all tiles and makes the figure visible.
+  fig.renderAll(parentProgressBar) renders as a child of a
+  dock or parent progress context (skips figure show/drawnow).
+
+#### `render(obj)`
+
+RENDER Alias for renderAll.
+  fig.render() is a convenience alias for fig.renderAll().
+
+#### `reapplyTheme(obj)`
+
+REAPPLYTHEME Re-apply theme to figure and all rendered tiles.
+  fig.reapplyTheme() updates the figure background and
+  propagates the current Theme to every rendered tile.
+  Per-tile theme overrides (from setTileTheme) are merged
+  on top of the figure-level theme before propagation.
+
+#### `startLive(obj, filepath, updateFcn, varargin)`
+
+STARTLIVE Start live mode on the dashboard.
+  fig.startLive(filepath, updateFcn)
+  fig.startLive(filepath, updateFcn, 'Interval', 1)
+
+#### `stopLive(obj)`
+
+STOPLIVE Stop live polling.
+  fig.stopLive() stops and deletes the internal timer, then
+  sets LiveIsActive to false. Safe to call when not active.
+
+#### `refresh(obj)`
+
+REFRESH Manual one-shot reload.
+  fig.refresh() loads the LiveFile, calls LiveUpdateFcn,
+  and reloads the metadata file if configured. Errors if
+  no live source has been configured via startLive().
+
+#### `setViewMode(obj, mode)`
+
+SETVIEWMODE Set view mode on all tiles.
+  fig.setViewMode(mode) sets LiveViewMode on the figure and
+  propagates it to every non-empty tile.
+
+#### `runLive(obj)`
+
+RUNLIVE Blocking poll loop for live mode (Octave compatibility).
+  fig.runLive() enters a blocking while-loop that polls
+  LiveFile at LiveInterval. On MATLAB, this is a no-op if
+  the timer is already running. On Octave (which lacks the
+  timer object), this provides equivalent functionality.
+  The loop exits when LiveIsActive becomes false or the
+  figure is closed. An onCleanup guard calls stopLive().
+
+#### `pos = computeTilePosition(obj, n)`
+
+COMPUTETILEPOSITION Calculate normalized [x y w h] for tile n.
+  pos = computeTilePosition(obj, n) computes the normalized
+  position vector for tile n, accounting for grid position,
+  Padding, GapH, GapV, tile spanning (TileSpans), and
+  ContentOffset. Tiles are numbered in row-major order with
+  top-left origin, then converted to MATLAB's bottom-left
+  coordinate system.
 

@@ -67,8 +67,10 @@ obj = IncrementalEventDetector(varargin)
 
 ## `Event` --- Represents a single detected threshold violation event.
 
+> Inherits from: `handle`
+
 e = Event(startTime, endTime, sensorName, thresholdLabel, thresholdValue, direction)
-  e = e.setStats(peakValue, numPoints, minVal, maxVal, meanVal, rmsVal, stdVal)
+  e.setStats(peakValue, numPoints, minVal, maxVal, meanVal, rmsVal, stdVal)
 
 ### Constructor
 
@@ -80,7 +82,7 @@ obj = Event(startTime, endTime, sensorName, thresholdLabel, thresholdValue, dire
 
 | Property | Default | Description |
 |----------|---------|-------------|
-| DIRECTIONS | `{'high', 'low'}` |  |
+| DIRECTIONS | `{'upper', 'lower'}` |  |
 
 ### Methods
 
