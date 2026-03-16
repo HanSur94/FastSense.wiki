@@ -34,12 +34,26 @@ FastPlot/
 │   │   ├── LiveEventPipeline.m
 │   │   ├── NotificationService.m
 │   │   └── private/               # Violation grouping
-│   └── Dashboard/                 # Dashboard engine (serializable)
-│       ├── DashboardEngine.m
-│       ├── DashboardLayout.m
-│       ├── DashboardSerializer.m
-│       └── ...
-├── examples/                      # 30+ runnable examples
+│   ├── Dashboard/                 # Dashboard engine (serializable)
+│   │   ├── DashboardEngine.m
+│   │   ├── DashboardBuilder.m
+│   │   ├── DashboardLayout.m
+│   │   ├── DashboardSerializer.m
+│   │   ├── DashboardTheme.m
+│   │   ├── DashboardToolbar.m
+│   │   ├── DashboardWidget.m
+│   │   ├── FastPlotWidget.m
+│   │   ├── GaugeWidget.m
+│   │   ├── NumberWidget.m
+│   │   ├── StatusWidget.m
+│   │   ├── TextWidget.m
+│   │   ├── TableWidget.m
+│   │   ├── RawAxesWidget.m
+│   │   └── EventTimelineWidget.m
+│   └── WebBridge/                 # TCP server for web visualization
+│       ├── WebBridge.m
+│       └── WebBridgeProtocol.m
+├── examples/                      # 40+ runnable examples
 └── tests/                         # 30+ test suites
 ```
 
