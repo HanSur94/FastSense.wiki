@@ -30,6 +30,7 @@ s = Sensor(key, 'Name', 'Pressure', 'ID', 101, 'MatFile', 'data.mat', 'KeyName',
 | `'Source'` | char | `''` | Path to the original raw data file. |
 | `'MatFile'` | char | `''` | Path to `.mat` file containing transformed data. |
 | `'KeyName'` | char | `key` | Field name inside the `.mat` file. Defaults to the value of `key`. |
+| `'Units'` | char | `''` | Measurement unit string (e.g., `'degC'`, `'bar'`). |
 
 An error is thrown if an unrecognized option name is provided.
 
@@ -40,6 +41,7 @@ An error is thrown if an unrecognized option name is provided.
 | `Key` | char | *(from constructor)* | Unique string identifier for this sensor. |
 | `Name` | char | `''` | Human-readable display name. When empty, `FastPlot.addSensor()` falls back to `Key` for the legend entry. |
 | `ID` | double | `[]` | Numeric sensor ID. |
+| `Units` | char | `''` | Measurement unit string (e.g., `'degC'`, `'bar'`, `'rpm'`). Used by DashboardEngine widgets for auto-labeling. |
 | `Source` | char | `''` | Path to the original raw data file. |
 | `MatFile` | char | `''` | Path to `.mat` file with transformed data. |
 | `KeyName` | char | `key` | Field name inside the `.mat` file. Defaults to `Key` at construction. |
@@ -161,6 +163,18 @@ active = s.getThresholdsAt(50.0);
 | `Value` | double | Threshold value. |
 | `Direction` | char | `'upper'` or `'lower'`. |
 | `Label` | char | Display label. |
+
+---
+
+#### `countViolations()`
+
+Count the total number of violation points across all resolved threshold rules.
+
+```matlab
+n = s.countViolations();
+```
+
+**Returns:** scalar double, total count of violating data points.
 
 ---
 
