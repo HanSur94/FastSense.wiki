@@ -367,6 +367,10 @@ Subclasses must implement fetchNew() which returns a struct:
     .stateY  — 1xK state values (empty if none)
     .changed — logical, true if new data since last call
 
+### Methods
+
+#### `result = fetchNew(obj)`
+
 ### Static Methods
 
 #### `DataSource.result = emptyResult()`
