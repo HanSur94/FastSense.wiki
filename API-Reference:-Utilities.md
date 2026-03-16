@@ -297,6 +297,8 @@ setup;
 | `libs/FastPlot` | Core plotting library |
 | `libs/SensorThreshold` | Sensor and threshold system |
 | `libs/EventDetection` | Event detection library |
+| `libs/Dashboard` | Dashboard engine and widgets |
+| `libs/WebBridge` | TCP server for web-based visualization |
 
 ---
 

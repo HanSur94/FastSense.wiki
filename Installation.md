@@ -17,10 +17,12 @@
 setup;
 ```
 
-This adds the three library paths:
+This adds the library paths:
 - `libs/FastPlot` — core plotting engine
 - `libs/SensorThreshold` — sensor and threshold system
 - `libs/EventDetection` — event detection and viewer
+- `libs/Dashboard` — dashboard engine and widgets
+- `libs/WebBridge` — TCP server for web-based visualization
 
 ## MEX Compilation (Optional)
 

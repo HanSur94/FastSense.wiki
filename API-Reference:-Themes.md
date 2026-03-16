@@ -1,6 +1,6 @@
 # API Reference: Themes
 
-FastPlot includes a configurable theme system with 5 built-in presets, 3 color palettes, and full customization.
+FastPlot includes a configurable theme system with 6 built-in presets, 3 color palettes, and full customization.
 
 ---
 
@@ -71,6 +71,13 @@ Publication-ready. Serif font, no grid, colorblind-safe palette.
 - No grid (GridStyle = 'none')
 - Palette: Wong (2011) colorblind-safe 7-color set
 - Thinner lines
+
+### ocean
+Deep blue-green color scheme. Good for marine, environmental, or dark-themed dashboards.
+- Background: deep navy [0.05 0.12 0.18]
+- Axes: dark teal [0.07 0.16 0.24]
+- Foreground: cool gray-blue
+- Palette: cool-toned colors
 
 ---
 

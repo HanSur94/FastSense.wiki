@@ -22,7 +22,7 @@ for i = 1:4
     s.Y = sin(x * 2 * pi * i / 20) + 0.3 * randn(1, numel(x)) + 3;
 
     % Same threshold rule for every sensor
-    s.addThresholdRule(ThresholdRule(4.5, 'Direction', 'upper', 'Label', 'Max Temp'));
+    s.addThresholdRule(struct(), 4.5, 'Direction', 'upper', 'Label', 'Max Temp');
     s.resolve();
 
     sensors{i} = s;
@@ -105,9 +105,8 @@ for i = 1:numel(sensors)
     sensors{i}.addStateChannel(sc);
 
     % Threshold only active during 'run' mode
-    sensors{i}.addThresholdRule(ThresholdRule(4.5, ...
-        'Direction', 'upper', 'Label', 'Run HI', ...
-        'Condition', struct('mode', 'run')));
+    sensors{i}.addThresholdRule(struct('mode', 'run'), 4.5, ...
+        'Direction', 'upper', 'Label', 'Run HI');
     sensors{i}.resolve();
 end
 ```

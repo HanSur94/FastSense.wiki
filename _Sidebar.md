@@ -15,6 +15,7 @@
 **Guides**
 - [[Live Mode Guide]]
 - [[Datetime Guide]]
+- [[Dashboard Engine Guide]]
 
 **Use Cases**
 - [[Multi-Sensor Shared Threshold|Use Case: Multi-Sensor Shared Threshold]]

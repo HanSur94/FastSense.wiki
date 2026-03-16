@@ -1,6 +1,6 @@
 # Examples
 
-FastPlot includes 30+ runnable examples in the `examples/` directory. Each demonstrates specific features with realistic data.
+FastPlot includes 40+ runnable examples in the `examples/` directory. Each demonstrates specific features with realistic data.
 
 ## Running Examples
 
@@ -73,6 +73,42 @@ demo_all;               % Interactive demo (keeps all plots open)
 | Example | Description |
 |---------|-------------|
 | `example_stress_test` | 5-tab FastPlotDock with 26 sensors across 60M total points. Tests rendering performance at scale |
+
+## Dashboard Engine
+
+| Example | Description |
+|---------|-------------|
+| `example_dashboard_engine` | DashboardEngine with sensor-bound FastPlotWidgets, dynamic thresholds, JSON save/load |
+| `example_dashboard_all_widgets` | Every widget type in a single dashboard: FastPlot, Number, Status, Gauge, Table, RawAxes, Timeline, Text |
+| `example_dashboard_live` | DashboardEngine in live mode with periodic data updates |
+| `example_mixed_tiles` | Dashboard with mixed FastPlotFigure tiles and DashboardEngine widgets |
+
+## Data Storage
+
+| Example | Description |
+|---------|-------------|
+| `example_disk_storage` | FastPlotDataStore with SQLite-backed chunked storage for 100M+ datasets |
+| `example_dock_disk` | FastPlotDock with disk-backed DataStore across multiple tabs |
+| `example_sensor_todisk` | Sensor data written to disk via DataStore for large datasets |
+
+## Sensor Detail Views
+
+| Example | Description |
+|---------|-------------|
+| `example_sensor_detail` | SensorDetailPlot with state bands and threshold context |
+| `example_sensor_detail_basic` | Basic sensor detail view without state channels |
+| `example_sensor_detail_dashboard` | Sensor detail view in a dashboard layout |
+| `example_sensor_detail_datetime` | Sensor detail view with datetime X axis |
+| `example_sensor_detail_dock` | Sensor detail views in a tabbed dock |
+
+## Other Features
+
+| Example | Description |
+|---------|-------------|
+| `example_navigator_overlay` | Minimap zoom navigator overlay for quick orientation |
+| `example_dock_many_tabs` | FastPlotDock with many tabs and lazy rendering |
+| `example_dynamic_thresholds_100M` | Dynamic thresholds on a 100M point dataset |
+| `example_live_pipeline` | Live event detection pipeline with streaming data |
 
 ## Benchmarks
 

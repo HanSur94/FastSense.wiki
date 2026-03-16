@@ -22,7 +22,7 @@ Creates a new FastPlot instance. All options are name-value pairs. Defaults are 
 |-----------|------|---------|-------------|
 | `Parent` | axes handle | `[]` | Target axes handle. If empty, `render()` creates a new figure and axes |
 | `LinkGroup` | char | `''` | Synchronization group ID. Plots sharing the same LinkGroup have linked zoom/pan |
-| `Theme` | char, struct, or FastPlotTheme | (from `FastPlotDefaults`) | Theme preset name (`'default'`, `'dark'`, `'light'`, `'industrial'`, `'scientific'`), partial override struct, or FastPlotTheme object |
+| `Theme` | char, struct, or FastPlotTheme | (from `FastPlotDefaults`) | Theme preset name (`'default'`, `'dark'`, `'light'`, `'industrial'`, `'scientific'`, `'ocean'`), partial override struct, or FastPlotTheme object |
 | `Verbose` | logical | `false` | Print diagnostic messages to the console during render, zoom, and live updates |
 | `MinPointsForDownsample` | double | `5000` | Lines with fewer points than this are plotted raw without downsampling |
 | `DownsampleFactor` | double | `2` | Points per pixel. Higher values render more points per pixel column |

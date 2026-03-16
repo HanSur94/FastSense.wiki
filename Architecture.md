@@ -147,3 +147,108 @@ Element override  >  Tile theme  >  Figure theme  >  'default' preset
 ```
 
 Each level fills in only the fields it specifies; unspecified fields cascade from the next level.
+
+## Dashboard Engine Architecture
+
+The `DashboardEngine` provides a serializable, widget-based dashboard system separate from `FastPlotFigure`. While `FastPlotFigure` is a tiled grid of FastPlot instances, `DashboardEngine` uses a 24-column responsive grid with heterogeneous widget types (plots, gauges, numbers, status indicators, tables, timelines, and raw axes).
+
+### Key Components
+
+```
+DashboardEngine
+├── DashboardToolbar      — Top toolbar (Live, Edit, Save, Export, Sync)
+├── DashboardLayout       — 24-column grid with scrollable canvas
+├── DashboardTheme        — FastPlotTheme + dashboard-specific fields
+├── DashboardBuilder      — Edit mode overlay (drag/resize, palette, properties)
+├── DashboardSerializer   — JSON save/load and .m script export
+└── Widgets (DashboardWidget subclasses)
+    ├── FastPlotWidget         — FastPlot instance (Sensor/DataStore/inline)
+    ├── GaugeWidget            — Arc/donut/bar/thermometer gauge
+    ├── NumberWidget            — Big number with trend arrow
+    ├── StatusWidget            — Colored dot indicator
+    ├── TextWidget             — Static label or header
+    ├── TableWidget            — uitable display
+    ├── RawAxesWidget          — User-supplied plot function
+    └── EventTimelineWidget    — Colored event bars on timeline
+```
+
+### Render Flow
+
+1. `DashboardEngine.render()` creates the figure
+2. `DashboardTheme(preset)` generates the full theme struct
+3. `DashboardToolbar` creates the top toolbar panel
+4. Time control panel (dual sliders) is created at the bottom
+5. `DashboardLayout.createPanels()` computes grid positions, creates viewport/canvas/scrollbar, and creates a uipanel per widget
+6. Each widget's `render(parentPanel)` is called to populate its panel
+7. `updateGlobalTimeRange()` scans widgets for data bounds and configures the time sliders
+
+### Live Mode
+
+When `startLive()` is called, a timer fires at `LiveInterval` seconds:
+1. `updateLiveTimeRange()` expands time bounds from new data
+2. Each widget's `refresh()` is called (sensor-bound widgets re-read `Sensor.Y(end)`)
+3. The toolbar timestamp label is updated
+4. Current slider positions are re-applied to the updated time range
+
+### Edit Mode
+
+Clicking "Edit" in the toolbar creates a `DashboardBuilder` instance:
+1. A palette sidebar (left) shows widget type buttons
+2. A properties panel (right) shows selected widget settings
+3. Drag/resize overlays are added on top of each widget panel
+4. The content area narrows to accommodate sidebars
+5. Mouse move/up callbacks handle drag and resize interactions
+6. Grid snap rounds positions to the nearest column/row
+
+### JSON Persistence
+
+`DashboardSerializer` handles round-trip serialization:
+- **Save:** each widget's `toStruct()` produces a plain struct with type, title, position, and source. The struct is encoded to JSON with heterogeneous widget arrays assembled manually (MATLAB's `jsonencode` cannot handle cell arrays of mixed structs).
+- **Load:** JSON is decoded, widgets array is normalized to cell, and `configToWidgets()` dispatches to each widget class's `fromStruct()` static method. An optional `SensorResolver` function handle re-binds Sensor objects by name.
+- **Export script:** generates a `.m` file with `DashboardEngine` constructor calls and `addWidget` calls for each widget.
+
+## WebBridge Architecture
+
+The `WebBridge` class provides a TCP server that bridges MATLAB dashboards to web-based visualization. It uses NDJSON (newline-delimited JSON) for message framing over TCP.
+
+### Protocol
+
+All messages are JSON objects terminated by a newline character. The protocol is defined in `WebBridgeProtocol`:
+
+| Message Type | Direction | Description |
+|-------------|-----------|-------------|
+| `init` | MATLAB -> Bridge | Initial handshake with signal list, dashboard config, and registered actions |
+| `data_changed` | MATLAB -> Bridge | Notify that signal data has been updated |
+| `config_changed` | MATLAB -> Bridge | Dashboard layout/theme has changed |
+| `actions_changed` | MATLAB -> Bridge | Available custom actions have changed |
+| `action` | Bridge -> MATLAB | Execute a registered action (with optional args) |
+| `action_result` | MATLAB -> Bridge | Result of action execution (ok/error) |
+| `bridge_ready` | Bridge -> MATLAB | Bridge reports its HTTP port |
+| `shutdown` | MATLAB -> Bridge | Graceful shutdown signal |
+
+### Data Flow
+
+```
+MATLAB (DashboardEngine)
+    │
+    ├── WebBridge.serve()
+    │       ├── Start TCP server (localhost, random port)
+    │       ├── Launch Python bridge process
+    │       └── Start config poll timer
+    │
+    ├── On connection:
+    │       └── Send init message (signals + dashboard config + actions)
+    │
+    ├── On data change:
+    │       └── notifyDataChanged(signalId) → data_changed message
+    │
+    └── On config change (poll timer):
+            └── MD5 hash comparison → config_changed message
+```
+
+### Key Features
+
+- **Signal list:** FastPlotWidgets with Sensor or DataStore bindings are enumerated as signals with `id`, `dbPath`, and `title`
+- **Custom actions:** MATLAB callbacks registered via `registerAction(name, callback)` are exposed to the web UI and invoked over TCP
+- **Config polling:** a timer periodically hashes the dashboard config JSON and sends `config_changed` when the layout changes
+- **WAL mode:** SQLite DataStore databases are switched to WAL (Write-Ahead Logging) mode during serving for concurrent MATLAB writes and bridge reads

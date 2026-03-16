@@ -24,7 +24,7 @@ fp.addLine(x, y, 'DisplayName', 'Sensor');
 fp.render();
 ```
 
-Available presets: 'default', 'dark', 'light', 'industrial', 'scientific'. See [[API Reference: Themes]] for customization.
+Available presets: 'default', 'dark', 'light', 'industrial', 'scientific', 'ocean'. See [[API Reference: Themes]] for customization.
 
 ## 3. Thresholds and Violations
 
@@ -183,4 +183,5 @@ fp.addLine(x, y2, 'DownsampleMethod', 'lttb', 'DisplayName', 'LTTB');
 - [[API Reference: Event Detection]] — event detection and viewer
 - [[Live Mode Guide]] — live data polling
 - [[Datetime Guide]] — datetime axes
-- [[Examples]] — 30+ runnable examples
+- [[Dashboard Engine Guide]] — DashboardEngine + DashboardBuilder
+- [[Examples]] — 40+ runnable examples
