@@ -89,7 +89,7 @@ fp.render();
 
 ## Libraries
 
-FastPlot consists of three libraries:
+FastPlot consists of five libraries:
 
 | Library | Path | Description |
 |---------|------|-------------|
@@ -97,6 +97,7 @@ FastPlot consists of three libraries:
 | SensorThreshold | `libs/SensorThreshold/` | Sensor data containers, state channels, threshold rules |
 | EventDetection | `libs/EventDetection/` | Event detection, viewer UI, live pipeline, notifications |
 | Dashboard | `libs/Dashboard/` | Serializable dashboard engine with JSON persistence |
+| WebBridge | `libs/WebBridge/` | TCP server for web-based visualization |
 
 ## Wiki Navigation
 
@@ -115,9 +116,10 @@ FastPlot consists of three libraries:
 **Guides**
 - [[Live Mode Guide]] — file polling, view modes, live dashboards
 - [[Datetime Guide]] — working with time series data
+- [[Dashboard Engine Guide]] — DashboardEngine + DashboardBuilder usage
 
 **Internals**
 - [[Architecture]] — render pipeline, zoom callback, data flow
 - [[MEX Acceleration]] — SIMD details, build, fallback
 - [[Performance]] — benchmarks and optimization tips
-- [[Examples]] — categorized guide to 30+ runnable examples
+- [[Examples]] — categorized guide to 40+ runnable examples
