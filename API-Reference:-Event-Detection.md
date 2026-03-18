@@ -305,7 +305,7 @@ obj = NotificationService(varargin)
 | SmtpPort | `25` |  |
 | SmtpUser | `''` |  |
 | SmtpPassword | `''` |  |
-| FromAddress | `'fastplot@noreply.com'` |  |
+| FromAddress | `'fastsense@noreply.com'` |  |
 | NotificationCount | `0` |  |
 
 ### Methods

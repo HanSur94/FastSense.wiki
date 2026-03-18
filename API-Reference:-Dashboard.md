@@ -36,11 +36,18 @@ obj = DashboardEngine(name, varargin)
 
 #### `removeWidget(obj, idx)`
 
-REMOVEWIDGET Remove widget at given index.
+REMOVEWIDGET Remove widget at given index and re-layout.
 
 #### `setWidgetPosition(obj, idx, pos)`
 
 SETWIDGETPOSITION Set the grid position of a widget by index.
+  Clamps width to grid columns and resolves overlaps with other
+  widgets.
+
+#### `w = getWidgetByTitle(obj, title)`
+
+GETWIDGETBYTITLE Find a widget by its Title property.
+  Returns the widget object, or empty if not found.
 
 #### `setContentArea(obj, contentArea)`
 
@@ -139,8 +146,7 @@ obj = DashboardBuilder(engine)
 Subclasses must implement:
     render(parentPanel) — create graphics objects inside the panel
     refresh()           — update data/display (called by live timer)
-    configure()         — open properties UI for edit mode
-    getType()           — return widget type string (e.g. 'fastplot')
+    getType()           — return widget type string (e.g. 'fastsense')
 
   Subclasses must also provide a static fromStruct(s) method.
 
@@ -178,22 +184,22 @@ Override in subclasses to report data time range.
 
 ---
 
-## `FastPlotWidget` --- Dashboard widget wrapping a FastPlot instance.
+## `FastSenseWidget` --- Dashboard widget wrapping a FastSense instance.
 
 > Inherits from: `DashboardWidget`
 
 Supports three data binding modes:
-    Sensor:    w = FastPlotWidget('Sensor', sensorObj)
-    DataStore: w = FastPlotWidget('DataStore', dsObj)
-    Inline:    w = FastPlotWidget('XData', x, 'YData', y)
-    File:      w = FastPlotWidget('File', 'path.mat', 'XVar', 'x', 'YVar', 'y')
+    Sensor:    w = FastSenseWidget('Sensor', sensorObj)
+    DataStore: w = FastSenseWidget('DataStore', dsObj)
+    Inline:    w = FastSenseWidget('XData', x, 'YData', y)
+    File:      w = FastSenseWidget('File', 'path.mat', 'XVar', 'x', 'YVar', 'y')
 
   When bound to a Sensor, ThresholdRules apply automatically.
 
 ### Constructor
 
 ```matlab
-obj = FastPlotWidget(varargin)
+obj = FastSenseWidget(varargin)
 ```
 
 ### Properties
@@ -219,10 +225,6 @@ obj = FastPlotWidget(varargin)
 Re-render sensor-bound widgets so updated data + violations show.
 Preserves current zoom state (xlim) across the rebuild.
 
-#### `configure(obj)`
-
-Placeholder for edit mode properties panel
-
 #### `setTimeRange(obj, tStart, tEnd)`
 
 #### `onXLimChanged(obj)`
@@ -238,7 +240,7 @@ detach this widget from global time.
 
 ### Static Methods
 
-#### `FastPlotWidget.obj = fromStruct(s)`
+#### `FastSenseWidget.obj = fromStruct(s)`
 
 ---
 
@@ -271,8 +273,6 @@ obj = GaugeWidget(varargin)
 #### `render(obj, parentPanel)`
 
 #### `refresh(obj)`
-
-#### `configure(~)`
 
 #### `t = getType(~)`
 
@@ -315,10 +315,6 @@ obj = NumberWidget(varargin)
 
 #### `refresh(obj)`
 
-#### `configure(obj)`
-
-Placeholder for Phase 4 edit mode
-
 #### `t = getType(~)`
 
 #### `s = toStruct(obj)`
@@ -358,8 +354,6 @@ obj = StatusWidget(varargin)
 
 #### `refresh(obj)`
 
-#### `configure(~)`
-
 #### `t = getType(~)`
 
 #### `s = toStruct(obj)`
@@ -397,8 +391,6 @@ obj = TextWidget(varargin)
 #### `refresh(~)`
 
 Static widget — nothing to refresh
-
-#### `configure(~)`
 
 #### `t = getType(~)`
 
@@ -443,8 +435,6 @@ obj = TableWidget(varargin)
 
 #### `refresh(obj)`
 
-#### `configure(~)`
-
 #### `t = getType(~)`
 
 #### `s = toStruct(obj)`
@@ -487,8 +477,6 @@ obj = RawAxesWidget(varargin)
 #### `setTimeRange(obj, tStart, tEnd)`
 
 #### `[tMin, tMax] = getTimeRange(obj)`
-
-#### `configure(~)`
 
 #### `t = getType(~)`
 
@@ -539,8 +527,6 @@ obj = EventTimelineWidget(varargin)
 #### `[tMin, tMax] = getTimeRange(obj)`
 
 #### `refresh(obj)`
-
-#### `configure(~)`
 
 #### `t = getType(~)`
 
@@ -607,7 +593,6 @@ obj = DashboardLayout(varargin)
 | Padding | `[0.02 0.02 0.02 0.02]` |  |
 | GapH | `0.008` |  |
 | GapV | `0.015` |  |
-| Widgets | `{}` |  |
 | RowHeight | `0.22` |  |
 | ScrollbarWidth | `0.015` |  |
 
