@@ -6,12 +6,12 @@ Build rich, interactive dashboards with mixed widget types, sensor bindings, JSO
 
 ## Overview
 
-FastPlot provides two dashboard systems:
+FastSense provides two dashboard systems:
 
-| Feature | FastPlotFigure | DashboardEngine |
+| Feature | FastSenseGrid | DashboardEngine |
 |---------|---------------|-----------------|
 | Grid | Fixed rows x cols | 24-column responsive |
-| Tile content | FastPlot instances only | 8 widget types (plots, gauges, numbers, tables, etc.) |
+| Tile content | FastSense instances only | 8 widget types (plots, gauges, numbers, tables, etc.) |
 | Persistence | None | JSON save/load + .m script export |
 | Visual editor | No | Yes (drag/resize, palette, properties panel) |
 | Scrolling | No | Auto-scrollbar when content overflows |
@@ -19,7 +19,7 @@ FastPlot provides two dashboard systems:
 | Sensor binding | Via addSensor per tile | Direct widget property (auto-title, auto-units) |
 | Live mode | Per-figure timer | Engine-level timer refreshing all widgets |
 
-**When to use FastPlotFigure:** You need a simple tiled grid of FastPlot time series plots with linked axes and a toolbar.
+**When to use FastSenseGrid:** You need a simple tiled grid of FastSense time series plots with linked axes and a toolbar.
 
 **When to use DashboardEngine:** You need mixed widget types (gauges, KPIs, tables, timelines), JSON persistence, or the visual editor.
 
@@ -38,7 +38,7 @@ y = sin(x) + 0.1 * randn(size(x));
 d = DashboardEngine('My First Dashboard');
 d.Theme = 'dark';
 
-d.addWidget('fastplot', 'Title', 'Signal', ...
+d.addWidget('fastsense', 'Title', 'Signal', ...
     'Position', [1 1 24 6], ...
     'XData', x, 'YData', y);
 
@@ -78,18 +78,18 @@ If a new widget overlaps an existing one, it is automatically pushed down to the
 
 ## Widget Types
 
-### FastPlot (time series)
+### FastSense (time series)
 
 ```matlab
 % Sensor-bound (recommended)
-d.addWidget('fastplot', 'Position', [1 1 12 8], 'Sensor', mySensor);
+d.addWidget('fastsense', 'Position', [1 1 12 8], 'Sensor', mySensor);
 
 % Inline data
-d.addWidget('fastplot', 'Title', 'Raw', 'Position', [13 1 12 8], ...
+d.addWidget('fastsense', 'Title', 'Raw', 'Position', [13 1 12 8], ...
     'XData', x, 'YData', y);
 
 % From MAT file
-d.addWidget('fastplot', 'Title', 'File', 'Position', [1 9 24 6], ...
+d.addWidget('fastsense', 'Title', 'File', 'Position', [1 9 24 6], ...
     'File', 'data.mat', 'XVar', 'x', 'YVar', 'y');
 ```
 
@@ -202,7 +202,7 @@ sTemp.addThresholdRule(struct('machine', 1), 85, ...
 sTemp.resolve();
 
 % All of these auto-derive from the Sensor:
-d.addWidget('fastplot', 'Sensor', sTemp, 'Position', [1 1 12 8]);
+d.addWidget('fastsense', 'Sensor', sTemp, 'Position', [1 1 12 8]);
 d.addWidget('number', 'Sensor', sTemp, 'Position', [13 1 6 2], 'Units', 'degF');
 d.addWidget('status', 'Sensor', sTemp, 'Position', [19 1 6 2]);
 d.addWidget('gauge', 'Sensor', sTemp, 'Position', [13 3 12 6]);
@@ -212,7 +212,7 @@ Benefits of Sensor binding:
 - **Title:** auto-derived from `Sensor.Name` or `Sensor.Key`
 - **Units:** auto-derived from `Sensor.Units`
 - **Value:** uses `Sensor.Y(end)` for number, gauge, and status widgets
-- **Thresholds:** FastPlotWidget renders resolved thresholds and violations
+- **Thresholds:** FastSenseWidget renders resolved thresholds and violations
 - **Status:** StatusWidget checks the latest value against all threshold rules
 - **Live refresh:** calling `refresh()` re-reads the sensor data
 
@@ -255,7 +255,7 @@ Generates a readable `.m` file with `DashboardEngine` constructor and `addWidget
 
 ## Theming
 
-DashboardEngine uses `DashboardTheme`, which extends `FastPlotTheme` with dashboard-specific fields (widget backgrounds, border colors, status indicator colors, etc.).
+DashboardEngine uses `DashboardTheme`, which extends `FastSenseTheme` with dashboard-specific fields (widget backgrounds, border colors, status indicator colors, etc.).
 
 ```matlab
 d = DashboardEngine('My Dashboard');
@@ -276,7 +276,7 @@ d = DashboardEngine('Live Monitor');
 d.Theme = 'dark';
 d.LiveInterval = 2;  % refresh every 2 seconds
 
-d.addWidget('fastplot', 'Sensor', sTemp, 'Position', [1 1 24 8]);
+d.addWidget('fastsense', 'Sensor', sTemp, 'Position', [1 1 24 8]);
 d.addWidget('number', 'Sensor', sTemp, 'Position', [1 9 12 2]);
 
 d.render();
@@ -293,7 +293,7 @@ You can also toggle live mode from the toolbar's Live button.
 
 The time panel at the bottom of the dashboard has two sliders that control the visible time range across all widgets. Moving the sliders calls `setTimeRange(tStart, tEnd)` on each widget.
 
-- **FastPlotWidget:** sets xlim on the FastPlot axes
+- **FastSenseWidget:** sets xlim on the FastSense axes
 - **EventTimelineWidget:** sets xlim on the timeline axes
 - **RawAxesWidget:** passes the time range to the PlotFcn
 
@@ -369,9 +369,9 @@ d.addWidget('status', 'Title', 'Temp', 'Position', [15 1 5 2], ...
 d.addWidget('status', 'Title', 'Press', 'Position', [20 1 5 2], ...
     'Sensor', sPress);
 
-% Plot row: sensor-bound FastPlot widgets
-d.addWidget('fastplot', 'Position', [1 3 12 8], 'Sensor', sTemp);
-d.addWidget('fastplot', 'Position', [13 3 12 8], 'Sensor', sPress);
+% Plot row: sensor-bound FastSense widgets
+d.addWidget('fastsense', 'Position', [1 3 12 8], 'Sensor', sTemp);
+d.addWidget('fastsense', 'Position', [13 3 12 8], 'Sensor', sPress);
 
 % Bottom row: gauge + custom plot
 d.addWidget('gauge', 'Title', 'Pressure', 'Position', [1 11 8 6], ...
