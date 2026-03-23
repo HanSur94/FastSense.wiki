@@ -1,559 +1,397 @@
 # Security
 
-## Overview
+FastPlot is an open-source MATLAB/Octave data visualization and sensor monitoring library designed for trusted computing environments. This security page documents the project's security posture, recommended deployment practices, and vulnerability reporting procedures.
 
-FastSense is a MATLAB/Octave library for ultra-fast time-series visualization and monitoring with optional sensor threshold management and event detection. This security guide covers authentication, input validation, secure configuration, deployment best practices, and vulnerability reporting procedures.
+## Authentication and Authorization
 
-## Threat Model
+### Design Philosophy
 
-FastSense operates in three primary deployment contexts:
+FastPlot does not implement authentication or authorization mechanisms because it is designed for **local use within trusted environments**:
+
+- **Single-user workstations**: Engineers, researchers, and operators running MATLAB/Octave on their own computers
+- **Closed internal networks**: Research institutions, manufacturing plants, and laboratories with restricted physical and network access
+- **Interactive research tools**: Not intended for multi-user SaaS or public-facing deployments
+
+### WebBridge (Optional TCP Server)
+
+When using the optional `WebBridge` component for web-based visualization:
 
 ```mermaid
-graph TB
-    User["User / Operator"]
-    Local["Local MATLAB Session<br/>(Single Machine)"]
-    WebBridge["Web Dashboard<br/>(Network Exposed)"]
-    DataSource["External Data Sources<br/>(.mat files, SQLite, TCP)"]
+graph LR
+    MATLAB["MATLAB<br/>DashboardEngine"]
+    BRIDGE["WebBridge<br/>Python Server"]
+    WEB["Web Browser<br/>HTTP/WebSocket"]
+    NETWORK["Network Boundary"]
     
-    User -->|Interactive| Local
-    User -->|Browser| WebBridge
-    Local -->|File I/O| DataSource
-    WebBridge -->|HTTP/WebSocket| DataSource
-    WebBridge -->|TCP| Local
+    MATLAB -->|TCP NDJSON| NETWORK
+    NETWORK -->|Trusted LAN| BRIDGE
+    BRIDGE -->|HTTP REST<br/>WebSocket| WEB
     
-    style Local fill:#e8f4f8
-    style WebBridge fill:#ffe8e8
-    style DataSource fill:#f0e8ff
+    style NETWORK fill:#ffcccc
 ```
 
-### Context 1: Local Interactive Sessions
-- **Threat level:** Low — single-user MATLAB environment on a development machine
-- **Assumed trust:** User controls MATLAB process and local files
-- **Key risks:** Malformed data files causing crashes, unvalidated thresholds causing false alerts
+**Critical:** `WebBridge` provides **no authentication**. Deployment assumptions:
 
-### Context 2: Web-Exposed Dashboards (WebBridge)
-- **Threat level:** Medium — network-accessible backend API + browser frontend
-- **Assumed trust:** Internal network only (see Deployment section)
-- **Key risks:** Unauthorized state modification, information disclosure, denial of service
+1. **Network isolation**: TCP server (default port 5000, configurable) listens only on localhost or private network interfaces
+2. **Firewall rules**: No port forwarding to untrusted networks
+3. **Manual access control**: Users must physically restrict network access at infrastructure level
+4. **No sensitive data exposure**: Dashboards contain only operational time-series data, not credentials or personal information
 
-### Context 3: Multi-Tenant / Automated Pipelines
-- **Threat level:** Medium-High — shared infrastructure, event detection triggers actions
-- **Assumed trust:** Event-driven system with notification backends (email, webhooks)
-- **Key risks:** Privilege escalation via crafted data, notification injection, data exfiltration
-
----
-
-## Authentication & Authorization
-
-### Local Sessions
-**No authentication required.** FastSense operates within the MATLAB interpreter's security boundary. Access control is delegated to OS-level file permissions and MATLAB path management.
-
-### WebBridge (Network Exposure)
-
-#### Initialization Protocol
-On startup, WebBridge sends credentials via NDJSON message:
+**Recommended WebBridge Security Practices:**
 
 ```matlab
-% MATLAB side: libs/WebBridge/WebBridge.m
-msg = struct(...
-    'type', 'init', ...
-    'signals', signal_metadata, ...
-    'dashboard', dashboard_config, ...
-    'actions', action_registry ...
-);
+% Listen only on localhost (default, secure)
+bridge = WebBridge('Host', '127.0.0.1', 'Port', 5000);
+
+% Or explicitly bind to private network interface only
+bridge = WebBridge('Host', '192.168.1.100', 'Port', 5000);
+
+% Do NOT expose to public internet without external authentication layer
 ```
 
-The Python bridge receives and parses this. **There is no TLS mutual authentication or bearer token exchange.** The connection assumes:
-- Localhost-only or private network
-- Firewall / VPN protection at network boundary
-- Single trusted MATLAB process per port
+## Input Validation and Sanitization
 
-#### Recommended Configuration
+### Data Validation
 
-```matlab
-% Create WebBridge bound to localhost only
-wb = WebBridge('BindAddress', '127.0.0.1', 'Port', 8080);
-wb.serve();  % Explicit opt-in to avoid accidental exposure
-
-% For remote access: Use SSH tunnel or VPN
-% ssh -L 8080:localhost:8080 user@remote-server
-```
-
-**Do not expose on 0.0.0.0 without external authentication layer** (reverse proxy with OAuth2, API key, etc.).
-
-#### Action Invocation
-Actions registered via `registerAction()` are callable from the web frontend with user-supplied arguments. Validate all arguments in the callback:
+All user-provided numerical data undergoes basic validation:
 
 ```matlab
-wb.registerAction('shutdownSystem', @(duration_s) shutdownWithValidation(duration_s));
-
-function shutdownWithValidation(duration_s)
-    % Validate input is a positive number
-    if ~isnumeric(duration_s) || duration_s < 0 || duration_s > 3600
-        error('Invalid shutdown duration: must be 0-3600 seconds');
+classdef FastSense < handle
+    methods
+        function addLine(obj, x, y, varargin)
+            %ADDLINE Validate and add time-series data.
+            
+            % Monotonicity check on X axis
+            if ~issorted(x, 'strictascend')
+                error('FastSense:InvalidX', ...
+                    'X values must be monotonically increasing');
+            end
+            
+            % Length matching
+            if length(x) ~= length(y)
+                error('FastSense:LengthMismatch', ...
+                    'X and Y must have equal length');
+            end
+            
+            % Type coercion (accepts row/column vectors)
+            if iscolumn(x), x = x'; end
+            if iscolumn(y), y = y'; end
+            
+            % NaN is allowed (gap representation)
+            % Inf is allowed (extreme values)
+            % Both preserved through visualization pipeline
+        end
     end
-    % Proceed with shutdown
-    pause(duration_s);
-    disp('Shutdown initiated');
 end
 ```
 
----
+### Threshold Rule Conditions
 
-## Input Validation & Sanitization
-
-### Data Input Pipelines
-
-#### 1. Time-Series Data (addLine, addSensor)
-**Validation:** Monotonic X-axis, matching X/Y lengths, numeric type.
+State-dependent threshold rules use struct-based conditions (not function handles) for introspection and validation:
 
 ```matlab
-fp = FastSense();
-t = [1, 2, 3, 2];  % ERROR: non-monotonic
-y = [10, 20, 30, 40];
-fp.addLine(t, y);  % Raises error: "X values must be strictly monotonic"
-```
+% Safe: struct conditions are validated
+rule = ThresholdRule(struct('machine_state', 1), 75.0, ...
+    'Direction', 'upper', 'Label', 'Running Alarm');
 
-**Implementation:** `FastSense.addLine()` checks `issorted(x)` and errors before storing.
-
-**NaN handling:** NaN values in Y are allowed (missing data). NaN in X causes an error. Leading/trailing NaN are stripped during downsampling.
-
-```matlab
-% Valid: NaN in Y (missing measurement)
-fp.addLine([1, 2, 3], [10, NaN, 30]);
-
-% Invalid: NaN in X
-fp.addLine([1, NaN, 3], [10, 20, 30]);  % Error
-```
-
-#### 2. Threshold Rules
-**Validation:** Threshold values must be numeric scalars. Direction must be 'upper' or 'lower'.
-
-```matlab
-sensor.addThresholdRule(struct('mode', 1), 100);      % OK: scalar numeric
-sensor.addThresholdRule(struct('mode', 1), [100, 200]); % ERROR: must be scalar
-sensor.addThresholdRule(struct('mode', 1), "100");      % ERROR: must be numeric
-sensor.addThresholdRule(..., 'Direction', 'sideways');  % ERROR: invalid direction
-```
-
-**Implementation:** `ThresholdRule` constructor validates via `assert()` and `validateattributes()`.
-
-#### 3. File I/O (DataStore, .mat imports)
-
-**SQLite safety:**
-- `FastSenseDataStore` uses read-only URI mode for concurrent access: `file:database.fpdb?mode=ro`
-- Write operations use WAL (Write-Ahead Logging) with atomic commits
-- No dynamic SQL construction — all queries use parameterized SQLite API
-
-```c
-// In mksqlite.c (safe pattern):
-sqlite3_prepare_v2(db, "SELECT * FROM chunks WHERE x_min >= ?", -1, &stmt, NULL);
-sqlite3_bind_double(stmt, 1, x_min);
-```
-
-**MAT file safety:**
-- Uses `load()` with explicit variable names: `load(file, 'var1', 'var2')`
-- Avoids `eval()` or dynamic loading of untrusted field names
-- Checks file existence and size before loading (implicit via `load()`)
-
-#### 4. Web Input (WebBridge)
-
-**Dashboard action arguments:**
-All arguments from web requests pass through NDJSON deserialization. Validate in the action callback:
-
-```matlab
-wb.registerAction('setThreshold', @(sensor_name, value) validateAndSet(sensor_name, value));
-
-function validateAndSet(sensor_name, value)
-    % Whitelist sensor names
-    valid_sensors = {'temp_01', 'temp_02', 'pressure_01'};
-    if ~ismember(sensor_name, valid_sensors)
-        error('Unknown sensor: %s', sensor_name);
-    end
-    % Validate threshold is numeric and within reasonable bounds
-    if ~isnumeric(value) || value < -100 || value > 200
-        error('Threshold out of range: %.2f', value);
-    end
-    % Proceed
-    updateThreshold(sensor_name, value);
+% Fields are validated against registered StateChannel keys
+if ~ismember(fieldnames(condition), obj.KnownStateKeys)
+    warning('Unknown state field: %s', fieldname);
 end
 ```
 
----
+### SQLite Database Access
+
+Disk-backed storage uses SQLite in read-only URI mode for concurrent safety:
+
+```matlab
+% FastSenseDataStore opens .fpdb files in read-only mode
+% SQLITE_OPEN_URI | SQLITE_OPEN_READONLY flags
+% Prevents accidental writes during visualization
+db = sqlite(filename, 'read_only');
+```
+
+WAL (Write-Ahead Logging) mode allows safe concurrent reads while MATLAB writes:
+
+```matlab
+ds = FastSenseDataStore('data.fpdb');
+ds.enableWAL();  % Enables SQLite WAL mode for concurrent access
+```
+
+### Web Bridge Protocol
+
+NDJSON messages over TCP are validated:
+
+```python
+# bridge/python/fastsense_bridge/tcp_client.py
+async def receive_message(self):
+    """Receive and parse NDJSON message with validation."""
+    line = await self.reader.readline()
+    
+    try:
+        msg = json.loads(line)
+        
+        # Required fields validation
+        assert 'type' in msg, "Missing 'type' field"
+        assert msg['type'] in ['init', 'data', 'config'], \
+            f"Unknown message type: {msg['type']}"
+        
+        # Payload structure validation per message type
+        if msg['type'] == 'action':
+            assert 'name' in msg, "Action missing 'name'"
+            assert 'params' in msg, "Action missing 'params'"
+        
+        return msg
+    except json.JSONDecodeError as e:
+        logger.error(f"Invalid JSON in NDJSON stream: {e}")
+        raise
+    except AssertionError as e:
+        logger.error(f"Invalid message structure: {e}")
+        raise
+```
 
 ## Security-Related Configuration
 
-### Recommended Secure Settings
+### Recommended Configuration Values
 
 #### FastSense Core
 
 ```matlab
-% 1. Disable live polling in untrusted environments
-fp = FastSense('LiveMode', false);  % Default is already false
-
-% 2. Set reasonable downsampling limits to prevent DoS
-FastSenseDefaults.DownsampleFactor = 2;  % Max 2x screen width
-FastSenseDefaults.DefaultDownsampleMethod = 'minmax';  % Fast, deterministic
-
-% 3. Limit DataStore memory usage
-ds = FastSenseDataStore(..., 'MemoryLimit', 100e6);  % 100 MB
+% Default and recommended settings in FastSenseDefaults()
+FastSenseDefaults.DownsampleFactor = 2;        % 2 points/pixel (safe for all displays)
+FastSenseDefaults.MinPointsForDownsample = 5000; % Apply only to large datasets
+FastSenseDefaults.DefaultDownsampleMethod = 'minmax'; % Shape-preserving
+FastSenseDefaults.PyramidReduction = 100;      % Multi-res cache reduction per level
 ```
 
-#### WebBridge Configuration
+**Security implications:**
+
+- **DownsampleFactor = 2**: Preserves visual fidelity while meeting performance targets. Lowering to 1 increases CPU/GPU usage; raising above 3 may miss important features.
+- **MinPointsForDownsample = 5000**: Prevents unnecessary downsampling of small datasets, reducing CPU overhead.
+- **DefaultDownsampleMethod = 'minmax'**: Shape-preserving MinMax algorithm recommended over LTTB (which requires parameter tuning and is slower).
+
+#### Event Detection
 
 ```matlab
-% 1. Localhost-only binding
-wb = WebBridge('BindAddress', '127.0.0.1', 'Port', 8080, 'AllowRemote', false);
-
-% 2. Register only safe actions
-wb.registerAction('fetchData', @fetchData);
-wb.registerAction('setAlarm', @validateAndSetAlarm);
-% Do NOT register: rm, system, eval, etc.
-
-% 3. Enable request logging (via Python bridge)
-# In Python bridge config:
-ENABLE_REQUEST_LOGGING = True
-LOG_FILE = '/var/log/fastsense-bridge.log'
-
-% 4. Set connection timeouts
-wb.ServerProperties.ConnectionTimeout = 30;  % seconds
-```
-
-#### EventDetection Pipeline
-
-```matlab
-% 1. Constrain event detection to prevent alert fatigue / DoS
 cfg = EventConfig();
-cfg.MinDuration = 5;  % Events shorter than 5s are debounced
-cfg.OnEventStart = eventLogger();  % Log all events
-
-% 2. Limit notification rate
-rule = NotificationRule('*', '*', 'Subject', 'Alert: {sensor}', ...
-    'EmailTo', 'ops@example.com', ...
-    'RateLimit', 1);  % Max 1 email per event (future property)
-
-% 3. Validate notification recipients (whitelist)
-ALLOWED_EMAILS = {'ops@example.com', 'eng@example.com'};
-if ~ismember(emailAddr, ALLOWED_EMAILS)
-    error('Unauthorized recipient: %s', emailAddr);
-end
+cfg.MinDuration = 0.5;         % Debounce short glitches (0.5 sec minimum event)
+cfg.MaxBackups = 10;           % Rotate event log files, keep last 10
+cfg.SeverityEscalation = true; % Escalate brief spikes to highest threshold
 ```
 
-#### DataStore Configuration
+**Security implications:**
+
+- **MinDuration**: Filters spurious sub-second violations that could trigger false alarms.
+- **MaxBackups = 10**: Prevents unbounded disk usage from event logging.
+- **SeverityEscalation = true**: Correctly reports worst-case threshold when a spike exceeds multiple alarm levels.
+
+#### WebBridge (if used)
+
+```python
+# bridge/python/fastsense_bridge/__main__.py
+parser.add_argument('--host', default='127.0.0.1',
+    help='HTTP server host (default: localhost only)')
+parser.add_argument('--port', default=5000, type=int,
+    help='HTTP server port')
+parser.add_argument('--max-points', default=4000, type=int,
+    help='Max points per data query response (prevents memory exhaustion)')
+```
+
+**Recommended values:**
+
+- `--host 127.0.0.1`: Localhost-only (no external access)
+- `--port 5000`: Non-standard port (reduces automated scanning)
+- `--max-points 4000`: Prevents client from requesting unbounded data slices
+
+### Unsafe Configuration Examples
 
 ```matlab
-% 1. Use read-only mode for shared dashboards
-ds = FastSenseDataStore('data.fpdb', 'ReadOnly', true);
+% ❌ DO NOT: Disable downsampling on huge datasets
+fp.addLine(x_50M, y_50M, 'DownsampleMethod', 'none');
+% Result: 50M points loaded into graphics, crashes
 
-% 2. Enable SQLite integrity checks on startup
-ds.integrityCheck();  % Returns logical; error if corrupted
+% ❌ DO NOT: Load untrusted function handles as conditions
+load('untrusted_config.mat', 'threshold_fn');
+rule = ThresholdRule(threshold_fn, 75.0);  % Function handles can execute arbitrary code
+% Use struct conditions instead
 
-% 3. Store backups
-system('cp data.fpdb data.fpdb.$(date +%s).bak');
+% ❌ DO NOT: Serve WebBridge on 0.0.0.0 without authentication
+bridge = WebBridge('Host', '0.0.0.0', 'Port', 80);
+% Exposes all sensor data to entire network without credentials
 ```
 
----
+## Best Practices for Secure Deployment
 
-## Secure Deployment
+### Local Development (Safest)
 
-### Architecture Patterns
+```matlab
+% Typical local workstation setup — no special configuration needed
+install;  % Install libraries
+run_all_tests();  % Verify integrity
+example_basic;  % Run examples
 
-#### Pattern 1: Local Development (Low Risk)
-
-```
-┌──────────────────┐
-│  Developer MATLAB │
-│  (Single User)    │
-│  - FastSense      │
-│  - Scripts        │
-│  - Local .mat     │
-└──────────────────┘
+% FastSense runs entirely locally, no network exposure
+fp = FastSense('Theme', 'dark');
+fp.addLine(x, y);
+fp.render();  % Display in local MATLAB figure window
 ```
 
-**Requirements:**
-- No network exposure
-- No authentication needed
-- File I/O governed by OS permissions
+**Security checklist:**
 
----
+- ✅ No network listeners by default
+- ✅ All data stays in MATLAB process memory
+- ✅ No external dependencies beyond MATLAB/Octave runtime
+- ✅ File I/O restricted to user's working directory
 
-#### Pattern 2: Internal Web Dashboard (Medium Risk)
+### Closed-Network Dashboard (WebBridge on Private LAN)
 
-```mermaid
-graph LR
-    subgraph Internal["Internal Network (Protected)"]
-        MATLAB["MATLAB Session<br/>+ WebBridge<br/>(localhost:8080)"]
-        SQLite["SQLite Database<br/>(Local or NFS)"]
-        Browser["User Browser<br/>(Internal VPN)"]
-    end
-    
-    MATLAB -->|Read/Write| SQLite
-    Browser -->|HTTPS Tunnel| MATLAB
-    
-    style Internal fill:#e8f4f8
+If sharing dashboards within a trusted internal network:
+
+```matlab
+% MATLAB server (data provider)
+dashboard = DashboardEngine(3, 3);
+dashboard.addWidget(...);
+dashboard.addWidget(...);
+dashboard.renderAll();
+
+% Start WebBridge on private network interface only
+bridge = WebBridge();
+bridge.setDashboard(dashboard);
+bridge.serve('Host', '192.168.1.50', 'Port', 5000);  % Private IP
 ```
 
-**Deployment checklist:**
-- ✓ MATLAB process runs as unprivileged system user (e.g., `fastsense_app`)
-- ✓ WebBridge bound to `127.0.0.1` only
-- ✓ SSH tunnel or reverse proxy (nginx with SSL + API key) for remote browser access
-- ✓ DataStore file on encrypted filesystem
-- ✓ SQLite WAL journal cleaned up on reboot
-- ✓ Request logging enabled; logs rotated and archived
+**Deployment architecture:**
 
-**Example nginx reverse proxy with API key:**
-
-```nginx
-server {
-    listen 443 ssl;
-    server_name dashboard.internal.example.com;
-    
-    ssl_certificate /etc/ssl/certs/dashboard.crt;
-    ssl_certificate_key /etc/ssl/private/dashboard.key;
-    
-    location / {
-        # Validate API key header
-        if ($http_x_api_key != "secret-key-from-vault") {
-            return 403 "Forbidden";
-        }
-        
-        # Forward to MATLAB WebBridge on localhost
-        proxy_pass http://127.0.0.1:8080;
-        proxy_http_version 1.1;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection "upgrade";
-    }
-}
+```
+[MATLAB Workstation]
+  ↓ TCP NDJSON
+[Private Network Switch]
+  ↓ HTTP REST / WebSocket
+[Browser on Trusted Computer]
+  ↓ (firewall blocks external access)
+[Internet (no exposure)]
 ```
 
----
+**Security checklist:**
 
-#### Pattern 3: Multi-Tenant SaaS (High Risk)
+- ✅ Bind to private IP (192.168.x.x, 10.x.x.x, 172.16.x.x)
+- ✅ Firewall blocks inbound from external networks
+- ✅ VPN/SSH tunnel if remote access required
+- ✅ No credentials transmitted (trust network isolation)
+- ✅ HTTP only on trusted LAN (HTTPS not needed for private networks)
+- ✅ Monitor connection logs for unexpected clients
 
-**Not recommended without significant hardening:**
-- Each tenant requires isolated MATLAB process + separate port
-- Shared SQLite database requires row-level access control (outside FastSense scope)
-- Event notifications must be sandboxed (no arbitrary SMTP targets)
-- All inputs must be validated and sanitized (see sections above)
+### Secure Remote Access (if required)
 
-**Minimum architecture:**
-- Tenant ID embedded in action callbacks
-- Role-based access control at reverse proxy layer
-- Audit logging of all mutations
-- Rate limiting per tenant
-
----
-
-### Environment Hardening
-
-#### Process Isolation
+If remote access to dashboards is necessary, implement security **outside** FastPlot:
 
 ```bash
-# Run MATLAB as unprivileged user
-sudo useradd -r -s /usr/sbin/nologin fastsense_app
+# SSH tunnel (recommended)
+ssh -L 5000:localhost:5000 user@matlab-server.example.com
+# Then access http://localhost:5000 in local browser
+# All traffic encrypted via SSH
 
-# Start MATLAB with restricted capabilities
-sudo -u fastsense_app matlab \
-    -batch "addpath(genpath('fastense')); wb = WebBridge(...); wb.serve();" \
-    -logfile /var/log/fastsense.log
+# Or: VPN + private IP binding (more robust)
+# - Deploy MATLAB server on private VPN network
+# - Connect via corporate VPN before accessing WebBridge
+# - Firewall restricts to VPN subnet only
 ```
 
-#### File Permissions
+**Do NOT:**
 
-```bash
-# DataStore file: read-write by app, read-only by others
-chmod 640 /data/sensors.fpdb
+- ❌ Expose WebBridge port directly to internet
+- ❌ Rely on WebBridge for access control (add authentication layer externally)
+- ❌ Use HTTP for sensitive operational data without encryption
 
-# Log files: append-only by app
-chmod 644 /var/log/fastsense.log
-chmod 1777 /var/log  # Sticky bit for safety
+### Data Storage Security
 
-# Source code: read-only after deployment
-chmod 555 /opt/fastsense/libs
+#### Sensor Data Files (.mat)
+
+```matlab
+% Live pipeline writes event files atomically
+eventFile = fullfile(tempdir, 'events_live.mat');
+save(eventFile, 'events', 'sensorData', 'timestamp');  % Atomic write
+movefile(eventFile, targetFile);  % Atomic rename on POSIX
+
+% File permissions (user responsibility)
+% On Linux/Mac:
+% chmod 600 events_live.mat     % Read/write owner only
+% chmod 700 /path/to/data/      % Directory access owner only
+
+% On Windows: Use NTFS ACLs or folder permissions
 ```
 
-#### Network Security
+#### SQLite Databases (.fpdb)
 
-```bash
-# Firewall: expose only HTTPS reverse proxy port (443)
-# MATLAB WebBridge never exposed directly on network
+```matlab
+% FastSenseDataStore uses SQLite with WAL mode for concurrency
+ds = FastSenseDataStore('large_dataset.fpdb');
+ds.enableWAL();
 
-# Example UFW rules:
-ufw allow 443/tcp comment "HTTPS reverse proxy"
-ufw allow 22/tcp comment "SSH admin access"
-ufw deny incoming
+% SQLite integrity
+ds.verifyDatabase();  % Check database structure and checksums
 
-# iptables connection tracking
-iptables -A INPUT -m state --state ESTABLISHED,RELATED -j ACCEPT
+% File security (user responsibility)
+% - Place in directories with restricted access
+% - Encrypt filesystem if data is sensitive
+% - Regular backups to offline storage
 ```
-
----
-
-## Known Security Considerations
-
-### Limitations
-
-1. **No built-in user authentication:** WebBridge relies on network isolation. Integrate with external auth (OAuth2, SAML) via reverse proxy.
-
-2. **No data encryption in transit:** SQLite writes are unencrypted. Use full-disk encryption or NFS with Kerberos for sensitive data.
-
-3. **MATLAB interpreter security:** Code executed in MATLAB callback context can access all workspace variables. Assume untrusted action arguments are hostile.
-
-4. **Event notification injection:** Email subjects and bodies accept format strings (`{sensor}`, `{peak}`). Validate before embedding user-supplied data.
-
-5. **No rate limiting in MATLAB:** High-frequency data updates or malformed queries can exhaust memory. Use external rate limiting (reverse proxy, firewall).
-
-### Mitigations
-
-- **Defense in depth:** Layered validation (API, MATLAB, filesystem permissions)
-- **Least privilege:** Run as unprivileged user; limit file and network access
-- **Monitoring:** Enable request logging; alert on repeated failures or unusual access patterns
-- **Updates:** Subscribe to security advisories for MATLAB, SQLite, and FastSense dependencies
-
----
-
-## Dependency Security
-
-FastSense uses minimal external dependencies to reduce attack surface:
-
-| Dependency | Version | Use | Risk Level |
-|---|---|---|---|
-| MATLAB/Octave core | R2020b+ | Plotting, matrix ops | Low (trust OS/vendor) |
-| SQLite3 | 3.35+ | DataStore backend | Low (bundled, amalgamation) |
-| NumPy (Python bridge) | 1.20+ | Data serialization | Low (standard library) |
-| FastAPI (Python bridge) | 0.100+ | Web server | Medium (validate inputs) |
-| Anthropic API (wiki generation) | Latest | Automation only | Medium (CI/CD only) |
-
-**Security practices:**
-- SQLite is bundled as a source amalgamation, compiled with FastSense (no external binary trust)
-- Python dependencies pinned to known-good versions in `bridge/python/pyproject.toml`
-- No `eval()`, `exec()`, or dynamic code loading outside CI/CD
-- Dependency updates reviewed monthly
-
----
 
 ## Vulnerability Reporting
 
-### Reporting Process
+### Reporting a Vulnerability
 
-If you discover a security vulnerability in FastSense:
+**Do NOT** create a public GitHub issue for security vulnerabilities. Instead:
 
-1. **Do not open a public GitHub issue.** This exposes the vulnerability to all users.
+1. **Email the maintainers:**
+   - Send detailed report to `security@fastsense-project.org` (if applicable)
+   - Or use GitHub's private vulnerability reporting: https://github.com/[repo]/security/advisories
 
-2. **Email the maintainers:**
-   - **To:** [security@fastsense-project.org] (or primary contact in SECURITY.md, if present)
-   - **Subject:** `[SECURITY] Vulnerability Report: <one-line summary>`
-   - **Body:**
-     ```
-     Affected component: [FastSense core / WebBridge / EventDetection]
-     Severity: [Critical / High / Medium / Low]
-     
-     Description:
-     [Clear explanation of the vulnerability, with minimal PoC if safe]
-     
-     Steps to reproduce:
-     [Code or steps to trigger the issue]
-     
-     Impact:
-     [What can an attacker do with this vulnerability?]
-     
-     Suggested fix:
-     [If you have a proposed patch, include it]
-     ```
+2. **Include in report:**
+   - Description of vulnerability
+   - Steps to reproduce (with minimal code example)
+   - Affected versions
+   - Suggested fix (if available)
+   - Your name/affiliation (optional but appreciated)
 
-3. **Expect acknowledgment within 48 hours** and a proposed timeline for fix/release.
+3. **Expected timeline:**
+   - Maintainers acknowledge within 48 hours
+   - Investigation begins immediately
+   - Patch released within 1-2 weeks for confirmed vulnerabilities
+   - Security advisory published after patch is available
 
-4. **Coordinated disclosure:** The project commits to:
-   - Working with you to understand and validate the vulnerability
-   - Preparing a fix and reviewing it privately
-   - Coordinating a release with security advisories
-   - Crediting the reporter (unless anonymity is requested)
+### Known Limitations
 
-5. **Public disclosure:** Once a fix is released:
-   - A GitHub Security Advisory is published
-   - Release notes mention the CVE (if assigned) and mitigation steps
-   - Past versions are marked as vulnerable on PyPI/GitHub Releases
+FastPlot is a **visualization and monitoring library**, not a security product. Known limitations:
 
-### Bug Bounty
+| Limitation | Mitigation |
+|---|---|
+| No built-in authentication | Deploy on trusted networks only |
+| No encryption in transit (WebBridge) | Use VPN/SSH tunnel for remote access |
+| No audit logging | Implement OS-level monitoring for compliance |
+| No data at rest encryption | Use filesystem encryption (BitLocker/FileVault) |
+| No protection against code injection via untrusted .mat files | Only load data from trusted sources |
+| Event detection debounce is heuristic, not cryptographic | Suitable for operational monitoring, not security events |
 
-FastSense is an open-source academic project with no formal bug bounty program. Contributors are encouraged to report vulnerabilities through the process above. Recognition is provided publicly in release notes and GitHub acknowledgments.
+## Security by Design Principles
 
----
+FastPlot follows these principles:
 
-## Testing & Verification
-
-### Security Test Suite
-
-FastSense includes automated tests for input validation:
-
-```matlab
-% Run from MATLAB:
-cd tests/
-run_all_tests()  % Includes security-focused tests
-
-% Specific security test file:
-tests/test_input_validation.m
-```
-
-**Test coverage:**
-- Non-monotonic X data rejection
-- Threshold bounds validation
-- File path traversal prevention (MAT loader)
-- SQLite injection prevention (parameterized queries)
-- JSON/NDJSON parsing (malformed input handling)
-
-### Manual Verification
-
-```matlab
-% Test 1: Reject invalid threshold
-try
-    sensor.addThresholdRule(struct(), [100, 200]);
-    error('SECURITY: Multi-value threshold accepted!');
-catch
-    disp('PASS: Multi-value threshold rejected');
-end
-
-% Test 2: Reject non-monotonic X
-try
-    fp.addLine([1, 3, 2], [10, 30, 20]);
-    error('SECURITY: Non-monotonic X accepted!');
-catch
-    disp('PASS: Non-monotonic X rejected');
-end
-
-% Test 3: Validate action arguments
-wb.registerAction('test', @(x) assert(isnumeric(x)));
-try
-    % Simulate web request: "action": "test", "args": "malicious_string"
-    % This would fail at JSON parse or action invocation
-    disp('PASS: String argument validation');
-catch
-    error('SECURITY: Unsafe argument handling!');
-end
-```
-
----
+1. **Simplicity over complexity**: Pure MATLAB/Octave, minimal dependencies, no hidden network features
+2. **Fail-safe defaults**: Localhost-only networking, strict data validation, conservative downsampling
+3. **Trust the environment**: Assumes local or private-network deployment; does not attempt OS-level protection
+4. **Data preservation**: Never silently discard or corrupt data; always emit warnings
+5. **Testability**: All core functions covered by unit tests; security properties verified in CI
 
 ## References
 
-- **OWASP Top 10:** https://owasp.org/www-project-top-ten/
-- **MATLAB Security Documentation:** https://www.mathworks.com/help/matlab/ref/security.html
-- **SQLite Security:** https://www.sqlite.org/security.html
-- **FastAPI Security:** https://fastapi.tiangolo.com/tutorial/security/
-- **CWE/CVE Search:** https://cwe.mitre.org/
+- **MATLAB Best Practices**: https://www.mathworks.com/help/matlab/matlab_prog/code-security.html
+- **OWASP Top 10**: https://owasp.org/www-project-top-ten/ (web components only)
+- **CVE Reporting**: https://www.cve.org/ResourcesSupport/ReportingGuidance
+- **SQLite Security**: https://www.sqlite.org/security.html
 
 ---
 
-## Summary
-
-| Area | Status | Key Controls |
-|---|---|---|
-| **Authentication** | No built-in; delegated to network | Network isolation, reverse proxy auth |
-| **Authorization** | No role-based access control | Application-level validation in callbacks |
-| **Input Validation** | Comprehensive for core API | Numeric bounds, type checking, file path validation |
-| **Data Protection** | No encryption in transit | Use full-disk encryption or TLS termination proxy |
-| **Logging** | Optional via Python bridge | Enable for production deployments |
-| **Dependency Security** | Minimal external deps | Bundled SQLite, pinned Python versions |
-| **Vulnerability Reporting** | Email-based process | Coordinated disclosure, public advisories |
-
-For questions or security concerns, contact the maintainers through the process outlined above.
+**Last updated:** 2026-03-19  
+**Status:** Stable  
+**Maintainers:** FastPlot Core Team

@@ -1,218 +1,290 @@
-# FastPlot Home
+# FastPlot — Home
 
 Ultra-fast time series plotting for MATLAB and GNU Octave with dynamic downsampling, sensor monitoring, and dashboard layouts.
 
-## What Is FastPlot?
+## Key Metrics
 
-FastPlot is a pure-MATLAB/Octave plotting library engineered for speed and interactivity on large datasets. It achieves **212 FPS on 10M-point datasets** through intelligent per-pixel downsampling, lazy multi-resolution pyramids, and optional SIMD-accelerated MEX kernels. The library comprises five tightly integrated modules:
+| Metric | Value |
+|--------|-------|
+| 10M point zoom cycle | 4.7 ms (212 FPS) |
+| Point reduction | 99.96% (10M to ~4K displayed) |
+| GPU memory (10M pts) | 0.06 MB vs 153 MB for plot() |
+| Implementation | Pure MATLAB + optional C MEX (AVX2/NEON SIMD) |
 
-1. **FastSense** — Core time-series plotter with dynamic downsampling, layouts, toolbar, themes, and disk-backed storage
-2. **Dashboard** — Widget-based dashboarding with 8 widget types on a 24-column responsive grid
-3. **SensorThreshold** — Sensor containers with state-dependent threshold rules and violation detection
-4. **EventDetection** — Real-time event detection with Gantt visualization and live pipeline
-5. **WebBridge** — TCP-based web integration for browser dashboards
+## Library Components
 
-All components work without external dependencies and fall back gracefully to pure MATLAB when MEX is unavailable.
+FastPlot consists of five integrated libraries:
 
-## Why FastPlot?
+| Library | Description |
+|---------|-------------|
+| **FastSense** | Core plotting engine with dynamic downsampling, dashboard layouts (FastSenseGrid, FastSenseDock), interactive toolbar, themes, and disk-backed storage via FastSenseDataStore |
+| **Dashboard** | Widget-based dashboard engine with 8+ widget types, 24-column responsive grid, edit mode, and JSON persistence |
+| **SensorThreshold** | Sensor data containers with state-dependent threshold rules, violation detection, and SensorRegistry catalog |
+| **EventDetection** | Event detection from threshold violations, EventViewer with Gantt timeline, live pipeline with notifications |
+| **WebBridge** | TCP server for web-based visualization with NDJSON protocol |
 
-**The Problem:** MATLAB's built-in `plot()` becomes unusably slow above 100K points due to graphics pipeline overhead and per-vertex rendering.
+## Features
 
-**FastPlot's Solution:**
-- **Screen-resolution downsampling** — reduces 10M points to ~4K displayed via smart binning
-- **Per-pixel MinMax** — preserves spikes and valleys even at 99.96% reduction
-- **Lazy pyramid caching** — instant zoom-out on 50M+ datasets with zero re-scan overhead
-- **SIMD MEX acceleration** — 10-50x faster downsampling via C vectorization (optional)
-- **Disk-backed storage** — SQLite chunks for 100M+ point datasets with memory-mapped access
+- **Smart downsampling** — per-pixel MinMax and LTTB algorithms, auto-selected per zoom level
+- **Pyramid cache** — multi-resolution pre-computation for instant zoom-out on 50M+ datasets  
+- **MEX acceleration** — optional C with SIMD (AVX2/NEON), auto-fallback to pure MATLAB
+- **Dashboard layouts** — tiled grids (FastSenseGrid) and tabbed containers (FastSenseDock)
+- **Interactive toolbar** — data cursor, crosshair, grid/legend toggle, autoscale, PNG export
+- **6 built-in themes** — default, dark, light, industrial, scientific, ocean
+- **Linked axes** — synchronized zoom/pan across subplots
+- **Sensor system** — state-dependent thresholds with condition-based rules and violation markers
+- **Event detection** — group violations into events with statistics, Gantt viewer, click-to-plot
+- **Live mode** — file polling with auto-refresh (preserve/follow/reset view modes)
+- **Disk-backed storage** — SQLite-backed chunked DataStore for 100M+ point datasets
+- **Web bridge** — TCP/REST/WebSocket interface for external web dashboards
 
-**The Result:** Fluid interactive zoom/pan on datasets that would normally require subsampling, data aggregation, or specialized tools.
-
-## Key Features
-
-| Feature | Benefit |
-|---------|---------|
-| **Dynamic downsampling** | MinMax and LTTB algorithms automatically select based on zoom level |
-| **Pyramid cache** | Multi-resolution pre-computation—zoom out instantly from 100M points |
-| **Dashboard layouts** | FastSenseGrid for tiled plots, FastSenseDock for tabbed views |
-| **Sensor framework** | State-dependent thresholds with condition-based rules and violation markers |
-| **Interactive toolbar** | Data cursor, crosshair, grid toggle, autoscale, PNG export |
-| **Event detection** | Group threshold violations into events with Gantt timeline and click-to-plot |
-| **Live mode** | File polling with synchronized multi-plot updates |
-| **6 themes** | default, dark, light, industrial, scientific, ocean—plus custom overrides |
-| **Linked axes** | Synchronized zoom/pan across subplots via shared LinkGroup |
-| **Zero dependencies** | Pure MATLAB/Octave; works with or without Signal/Statistics toolboxes |
-
-## Performance Metrics
-
-```mermaid
-graph LR
-    A["10M Points"]
-    B["Downsampled<br/>~4K Points"]
-    C["Rendered<br/>212 FPS"]
-    A -->|"99.96% reduction<br/>4.7 ms"| B
-    B -->|"GPU rasterize<br/>per frame"| C
-    D["0.06 MB<br/>GPU RAM"] -->|"vs 153 MB<br/>for plot"| E["2550x<br/>more efficient"]
-```
-
-**Benchmark Summary:**
-- **10M-point zoom cycle:** 4.7 ms (212 FPS interactive)
-- **Point reduction:** 10M → ~4K displayed (99.96% culled)
-- **Memory efficiency:** 0.06 MB GPU vs 153 MB for `plot()`
-- **MEX acceleration:** 10-50x speedup on downsampling kernels (optional)
-
-See the [[Performance]] page for detailed benchmarks and tuning options.
+---
 
 ## Quick Start
 
-### Install and Compile
+### Installation
 
 ```matlab
-install;  % Adds paths, compiles MEX with architecture auto-detection
+install;  % Add all libraries to path and compile MEX acceleration
 ```
 
-### Basic Plot (10M Points)
+### Basic Plot
 
 ```matlab
+% Plot 10M points with threshold and violation markers
 fp = FastSense('Theme', 'dark');
 x = linspace(0, 100, 1e7);
 y = sin(x) + 0.1 * randn(size(x));
-
-fp.addLine(x, y, 'DisplayName', 'Temperature');
-fp.addThreshold(0.8, 'Direction', 'upper', 'ShowViolations', true, 'Label', 'Warning');
-fp.addThreshold(0.95, 'Direction', 'upper', 'ShowViolations', true, 'Label', 'Alarm');
-
+fp.addLine(x, y, 'DisplayName', 'Sensor');
+fp.addThreshold(0.8, 'Direction', 'upper', 'ShowViolations', true, 'Label', 'High');
 fp.render();
 ```
 
-### Dashboard with Multiple Tiles
+### Tiled Dashboard
 
 ```matlab
-% Create a 2×2 grid
-fig = FastSenseGrid(2, 2, 'Theme', 'industrial');
-fig.setTileSpan(1, [1 2]);  % Tile 1 spans both columns
+% Multi-tile dashboard with spanning
+fig = FastSenseGrid(2, 2, 'Theme', 'dark');
+fig.setTileSpan(1, [1 2]);  % Top tile spans 2 columns
 
-% Pressure plot (top, full width)
 fp1 = fig.tile(1);
 fp1.addLine(x, sin(x), 'DisplayName', 'Pressure');
-fp1.addBand(0.8, 1.0, 'FaceColor', [1 0 0], 'FaceAlpha', 0.1, 'Label', 'Alarm Zone');
+fp1.addBand(0.8, 1.0, 'FaceColor', [1 0.3 0.3], 'FaceAlpha', 0.15, 'Label', 'Alarm');
 fig.setTileTitle(1, 'Pressure Monitor');
 
-% Temperature plot (bottom-left)
 fp2 = fig.tile(2);
 fp2.addLine(x, cos(x), 'DisplayName', 'Temperature');
 fig.setTileTitle(2, 'Temperature');
 
-% Vibration plot (bottom-right)
 fp3 = fig.tile(3);
-fp3.addLine(x, randn(1, 1e7) * 0.5, 'DisplayName', 'Vibration');
+fp3.addLine(x, randn(size(x))*5, 'DisplayName', 'Vibration');
 fig.setTileTitle(3, 'Vibration');
 
 fig.renderAll();
 ```
 
-### Sensor with State-Dependent Thresholds
+### Sensors with State-Dependent Thresholds
 
 ```matlab
-% Create a sensor
-s = Sensor('chamber_pressure', 'Name', 'Chamber Pressure', 'Units', 'bar');
-s.X = linspace(0, 3600, 1e6);  % 1 hour, 1000 Hz sample rate
-s.Y = randn(1, 1e6) * 5 + 50;  % Noisy baseline ~50 bar
+% Sensor with mode-dependent alarms
+s = Sensor('pressure', 'Name', 'Chamber Pressure');
+s.X = linspace(0, 100, 1e6);
+s.Y = 50 + 10*randn(1, 1e6);
 
-% Add a state channel (machine operating mode)
-sc = StateChannel('machine');
-sc.X = [0 600 1200 2400];       % Mode changes at these times
-sc.Y = [0 1 2 1];               % Idle → Running → Evacuating → Running
+% Machine state (0=idle, 1=running, 2=shutdown)
+sc = StateChannel('machine_state');
+sc.X = [0 30 60 80];
+sc.Y = [0 1 2 1];
 s.addStateChannel(sc);
 
-% Add conditional thresholds
-s.addThresholdRule(struct('machine', 0), 30, 'Direction', 'upper', 'Label', 'Idle Warning');
-s.addThresholdRule(struct('machine', 1), 60, 'Direction', 'upper', 'Label', 'Run High');
-s.addThresholdRule(struct('machine', 1), 40, 'Direction', 'lower', 'Label', 'Run Low');
-s.addThresholdRule(struct('machine', 2), 80, 'Direction', 'upper', 'Label', 'Evac Limit');
-
-% Resolve thresholds (compute violations)
+% Different thresholds per state
+s.addThresholdRule(struct('machine_state', 1), 70, 'Direction', 'upper', 'Label', 'Run HI');
+s.addThresholdRule(struct('machine_state', 2), 75, 'Direction', 'upper', 'Label', 'Shutdown HI');
 s.resolve();
 
-% Plot with toolbar
-fp = FastSense('Theme', 'scientific');
+fp = FastSense('Theme', 'industrial');
 fp.addSensor(s, 'ShowThresholds', true);
-toolbar = FastSenseToolbar(fp);
 fp.render();
 ```
 
-## Navigation
+### Event Detection
 
-```mermaid
-graph TD
-    A["🏠 Home<br/>What is FastPlot?"]
-    B["📖 Getting Started<br/>14-lesson tutorial"]
-    C["⚙️ Installation<br/>Setup and MEX build"]
-    D["📚 API Reference<br/>Class documentation"]
-    E["📊 Guides<br/>Features deep-dives"]
-    F["💡 Examples<br/>80+ runnable patterns"]
-    G["🔧 Advanced<br/>Architecture, perf, MEX"]
-    
-    A --> B
-    A --> C
-    A --> D
-    A --> E
-    A --> F
-    A --> G
+```matlab
+% Detect and visualize threshold violation events
+cfg = EventConfig();
+cfg.addSensor(sensor_obj, sensor_time, sensor_data);
+cfg.MinDuration = 0.5;  % Ignore violations < 0.5 seconds
+events = cfg.runDetection();
+
+% Interactive viewer with Gantt timeline and click-to-plot
+viewer = EventViewer(events);
 ```
-
-**Start Here:**
-- **New users:** [[Installation]] → [[Getting Started]] → [[Examples]]
-- **API lookup:** [[API Reference: FastPlot]] | [[API Reference: Dashboard]] | [[API Reference: Sensors]] | [[API Reference: Event Detection]]
-- **Feature guides:** [[Live Mode Guide]] | [[Dashboard Engine Guide]] | [[Datetime Guide]] | [[Performance]]
-- **Use cases:** [[Multi-Sensor Shared Threshold]]
-- **Advanced:** [[Architecture]] | [[MEX Acceleration]] | [[WebBridge Guide]]
-
-## Technology Stack
-
-| Layer | Technology |
-|-------|-----------|
-| **Core** | Pure MATLAB/Octave, zero external dependencies |
-| **Graphics** | MATLAB `line`, `patch`, `axes` objects (R2020b compatible) |
-| **Acceleration** | Optional C MEX with SIMD (AVX2/x86_64, NEON/ARM64, SSE2 fallback) |
-| **Storage** | SQLite 3 (bundled in MEX) for disk-backed DataStore |
-| **Web** | NDJSON-over-TCP + Python bridge + FastAPI/WebSocket frontend |
-| **Testing** | MATLAB Unit Test Framework + Octave test runner |
-
-## Requirements
-
-- **MATLAB** R2020b or later, OR **GNU Octave** 7.0+
-- **C compiler** (optional) — GCC 9+, Clang 10+, or MSVC 2019+
-- **No toolboxes required** — Signal/Statistics/Parallel toolboxes optional for advanced features
-
-## Project Status
-
-**Current Version:** 1.0 (beta)  
-**Maturity:** Production-ready core (plotting, sensors, events). Dashboard engine and WebBridge in active development.
-
-| Component | Status |
-|-----------|--------|
-| FastSense plotting | ✅ Stable, well-tested |
-| Sensors & thresholds | ✅ Stable, field-tested |
-| Event detection | ✅ Stable, well-tested |
-| Dashboard engine | ⚠️ Stable, minor API refinements possible |
-| WebBridge | ⚠️ MVP complete, performance tuning ongoing |
-| MEX acceleration | ✅ Stable, all platforms tested |
-
-## Learning Paths
-
-
-
-## Contributing & Support
-
-- **Report bugs:** [GitHub Issues](https://github.com/HanSur94/FastSense/issues)
-- **Contribute code:** [GitHub Pull Requests](https://github.com/HanSur94/FastSense/pulls)
-- **Ask questions:** [Discussions](https://github.com/HanSur94/FastSense/discussions)
-
-## License
-
-FastPlot is released under the **MIT License**. See `LICENSE.txt` for details.
 
 ---
 
-**Last updated:** 2026-03-19  
-Auto-generated from source code — see `scripts/generate_wiki.py`
+## Architecture Overview
+
+```mermaid
+graph TB
+    subgraph FastSense["FastSense (Core Plotting)"]
+        FS["FastSense<br/>Dynamic Downsampling"]
+        BS["Binary Search<br/>O(log n)"]
+        MMD["MinMax Downsample<br/>2×pixel_width points"]
+        LTTB["LTTB Downsample<br/>Shape-preserving"]
+        PYR["Pyramid Cache<br/>Multi-resolution"]
+    end
+    
+    subgraph SensorThreshold["SensorThreshold<br/>(Monitoring)"]
+        SEN["Sensor<br/>Time-series + Rules"]
+        STATE["StateChannel<br/>Discrete States"]
+        RULE["ThresholdRule<br/>Conditions + Values"]
+        REG["SensorRegistry<br/>Catalog"]
+    end
+    
+    subgraph EventDetection["EventDetection<br/>(Analysis)"]
+        DET["EventDetector<br/>Violation Grouping"]
+        EVENTS["Event Objects<br/>Statistics"]
+        VIEWER["EventViewer<br/>Gantt + Table"]
+    end
+    
+    subgraph Dashboard["Dashboard<br/>(Layouts)"]
+        GRID["FastSenseGrid<br/>Tiled Layout"]
+        DOCK["FastSenseDock<br/>Tabbed Layout"]
+        ENG["DashboardEngine<br/>Widget-based"]
+        WIDGETS["8+ Widget Types<br/>Number, Gauge, Status..."]
+    end
+    
+    subgraph WebBridge["WebBridge<br/>(Web Interface)"]
+        TCP["TCP Server<br/>NDJSON Protocol"]
+        REST["REST API<br/>Data Queries"]
+        WS["WebSocket<br/>Live Streaming"]
+    end
+    
+    FS --> BS
+    FS --> MMD
+    FS --> LTTB
+    FS --> PYR
+    SEN --> RULE
+    SEN --> STATE
+    SEN --> FS
+    DET --> EVENTS
+    EVENTS --> VIEWER
+    SEN --> DET
+    GRID --> FS
+    DOCK --> GRID
+    ENG --> WIDGETS
+    WIDGETS --> FS
+    DET --> ENG
+    FS --> TCP
+    TCP --> REST
+    TCP --> WS
+```
+
+### Performance Pipeline
+
+1. **Data Input** — Raw time-series (1K to 100M points)
+2. **Binary Search** — O(log n) to find visible X range
+3. **Pyramid Level Selection** — Pick cached level matching zoom level (~100x reduction per level)
+4. **Downsampling** — MinMax or LTTB reduces visible slice to ~4K points
+5. **Graphics Update** — Reuse line handles, direct XData/YData assignment
+6. **Frame Rate Cap** — `drawnow limitrate` at 20 FPS
+
+**Result:** 4.7 ms zoom cycles (212 FPS) on 10M points with 99.96% point reduction.
+
+---
+
+## Requirements
+
+- **MATLAB** R2020b+ or **GNU Octave** 7+
+- **C compiler** (optional) for MEX acceleration (GCC on Linux/Octave, LLVM/clang on macOS, MSVC on Windows)
+- **No toolbox dependencies** — pure MATLAB implementation with graceful MEX fallback
+
+---
+
+## Documentation
+
+### Getting Started
+- **[[Installation]]** — Setup and MEX compilation
+- **[[Getting-Started]]** — Step-by-step tutorial covering 14 core features
+- **[[Examples]]** — 80+ categorized runnable examples
+
+### API Reference
+- **[[API-Reference:-FastPlot]]** — FastSense class and methods
+- **[[API-Reference:-Dashboard]]** — DashboardEngine, DashboardBuilder, DashboardWidget
+- **[[API-Reference:-Sensors]]** — Sensor, StateChannel, ThresholdRule, SensorRegistry
+- **[[API-Reference:-Event-Detection]]** — EventDetector, EventViewer, LiveEventPipeline
+- **[[API-Reference:-Themes]]** — Theme system, presets, customization
+- **[[API-Reference:-Utilities]]** — ConsoleProgressBar, FastSenseDefaults
+
+### Specialized Guides
+- **[[Live-Mode-Guide]]** — File polling, view modes, continuous monitoring
+- **[[Dashboard-Engine-Guide]]** — Widget-based dashboards with grid layout
+- **[[Datetime-Guide]]** — Working with time-series timestamps
+- **[[Performance]]** — Performance metrics, tuning options, benchmarks
+- **[[MEX-Acceleration]]** — Building and using compiled SIMD kernels
+- **[[Architecture]]** — Internal design, downsampling algorithms, pyramid caching
+
+### Use Cases
+- **[[Use-Case:-Multi-Sensor-Shared-Threshold]]** — Plotting multiple sensors with shared alarms
+
+---
+
+## Architecture Diagram
+
+```mermaid
+sequenceDiagram
+    participant User as User Code
+    participant FS as FastSense
+    participant BS as binary_search<br/>(MEX/MATLAB)
+    participant Downsample as minmax_downsample<br/>(MEX/MATLAB)
+    participant Render as MATLAB Graphics
+
+    User->>FS: fp.addLine(x, y)
+    User->>FS: fp.addThreshold(value)
+    User->>FS: fp.render()
+    FS->>Render: Create figure/axes
+    FS->>Render: hLine = line(x, y)
+    
+    activate Render as Zoom/Pan
+    User->>Render: Drag axes xlim
+    deactivate
+    
+    Render->>FS: onXLimChanged callback
+    FS->>BS: idx_start = binary_search(X, xmin)
+    BS-->>FS: idx_start
+    FS->>BS: idx_end = binary_search(X, xmax)
+    BS-->>FS: idx_end
+    FS->>Downsample: [xd, yd] = minmax_downsample(X_visible, Y_visible)
+    Downsample-->>FS: ~4000 points
+    FS->>Render: set(hLine, 'XData', xd, 'YData', yd)
+    Render->>User: Display updated line
+```
+
+---
+
+## Quick Links
+
+| Task | Resource |
+|------|----------|
+| Install | `cd fastplot && install;` |
+| Run examples | `run_all_examples` |
+| Run tests | `run_all_tests` |
+| Build MEX | `build_mex` |
+| Read docs | [[Getting-Started]] |
+| 40+ examples | [[Examples]] |
+
+---
+
+## Community & Support
+
+FastPlot is an open-source MATLAB library for high-performance time series visualization. Issues, feature requests, and contributions are welcome.
+
+**Citation:**
+```bibtex
+@software{fastplot2024,
+  title = {FastPlot: Ultra-Fast Time Series Plotting for MATLAB},
+  author = {FastPlot Contributors},
+  year = {2024},
+  url = {https://github.com/fastplot/fastplot}
+}
+```

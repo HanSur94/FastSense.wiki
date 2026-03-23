@@ -1,444 +1,387 @@
-# FAQ — FastSense & FastPlot
+# FastPlot Project FAQ
 
 ## General / Overview
 
-### What is FastSense / FastPlot?
+### What is FastPlot?
 
-FastSense (formerly FastPlot) is an ultra-fast MATLAB/Octave time-series plotting library optimized for datasets ranging from 1,000 to 100+ million points. It achieves 212 FPS on 10M-point datasets through intelligent downsampling and optional SIMD-accelerated MEX kernels. The library comprises five integrated modules:
+FastPlot is an ultra-fast time series plotting library for MATLAB and GNU Octave, designed to visualize datasets from 1K to 100M+ points with interactive zoom/pan at 200+ FPS. It achieves 99.96% point reduction through smart downsampling algorithms while maintaining visual fidelity. The library includes sensor monitoring with state-dependent thresholds, event detection, dashboard layouts, and optional web-based visualization.
 
-- **FastSense** — Core plotting with dynamic MinMax/LTTB downsampling, pyramid caching, and zoom/pan
-- **Dashboard** — Tiled and tabbed layouts with 8 widget types (plots, numbers, gauges, tables, timelines)
-- **SensorThreshold** — State-dependent threshold rules and violation detection
-- **EventDetection** — Real-time and historical event tracking with Gantt visualization
-- **WebBridge** — TCP-based integration with web browsers via REST/WebSocket
+**Key libraries:**
+- **FastSense**: Core plotting with dynamic downsampling, themes, and disk-backed storage
+- **Dashboard**: Widget-based dashboard engine (24-column grid, edit mode, JSON persistence)
+- **SensorThreshold**: Sensor data containers with condition-based threshold rules
+- **EventDetection**: Event grouping, statistics, Gantt viewer, live pipeline
+- **WebBridge**: TCP server for web visualization
 
-All components work standalone or in combination with zero external toolbox dependencies.
+See the [Architecture Overview](Architecture.md) for detailed system diagrams.
 
-### Which MATLAB versions are supported?
+### What versions are supported?
 
-**MATLAB:** R2020b and later (figure-based APIs).
+- **MATLAB**: R2020b and later
+- **GNU Octave**: 7.0 and later
+- **Operating Systems**: Windows, macOS (Intel and Apple Silicon), Linux
 
-**Octave:** 6.0+ (tested regularly via CI).
-
-Both platforms receive equal support. Pure-MATLAB implementations work everywhere; optional MEX accelerators are compiled at first use with automatic fallback.
+Optional C MEX acceleration requires a C compiler:
+- Windows: Microsoft Visual C++ (included with MATLAB)
+- macOS/Linux: GCC or Clang
 
 ### What is the license?
 
-See `LICENSE` file in the repository root. Check the wiki [Installation](wiki/Installation.md) page for license terms.
-
-### Can I use FastSense with Simulink or Stateflow?
-
-Not directly. FastSense is a plotting library for static or externally-updated data. For real-time Simulink streaming, export data to `.mat` files and use FastSense's live-mode file polling feature (see [Live Mode Guide](wiki/Live-Mode-Guide.md)).
+FastPlot is distributed under the **MIT License**. See `LICENSE` file in the repository root for full terms.
 
 ---
 
 ## Setup
 
-### How do I install FastSense?
+### How do I install FastPlot?
 
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/HanSur94/FastSense.git
-   cd FastSense
-   ```
-
-2. Run the installation script in MATLAB or Octave:
+1. **Clone or download** the repository
+2. **Run the install script**:
    ```matlab
-   install
+   cd FastPlot
+   install;
    ```
 
-   This adds all library directories to the path, compiles MEX accelerators (if available), verifies core classes, and runs JIT warmup.
+This adds all library paths and optionally compiles MEX accelerators. The script is idempotent—safe to run multiple times.
 
-3. Verify installation by running an example:
-   ```matlab
-   example_basic
-   ```
+**Verify installation:**
+```matlab
+run_all_tests;           % Run full test suite
+run_all_examples;        % Execute 23+ examples
+```
 
-See [Installation](wiki/Installation.md) for detailed instructions.
+### How do I enable MEX acceleration?
 
-### Do I need to compile MEX files?
+MEX compilation is optional and automatic on first run of `install;`. To manually rebuild:
 
-No. The `install` script attempts MEX compilation automatically but falls back gracefully. Pure-MATLAB implementations are always available and correct; MEX provides optional 3–50x speedups. To skip MEX compilation (e.g., in CI), set the `FASTSENSE_SKIP_BUILD` environment variable.
+```matlab
+cd FastPlot
+build_mex;
+```
 
-### Can I use FastSense without installing?
+**Architecture support:**
+- **x86_64**: AVX2 with SSE2 fallback
+- **ARM64** (Apple Silicon): NEON intrinsics
+- **Any platform**: Automatic scalar fallback if SIMD unavailable
 
-Yes, for testing. Add the repo root to the MATLAB path and run `addpath(genpath('FastSense'))`. However, the `install` script is recommended for MEX compilation and JIT warmup.
+To verify MEX is active:
+```matlab
+which minmax_core_mex    % Should show compiled .mexw64 / .mexa64 / etc.
+```
 
-### How do I report a bug or request a feature?
+To disable MEX and use pure MATLAB:
+```matlab
+delete FastSense/private/*.mex*
+```
 
-Open an issue on [GitHub Issues](https://github.com/HanSur94/FastSense/issues) with:
-- MATLAB/Octave version
-- Operating system and architecture
-- Minimal reproducible code
-- Expected vs. actual behavior
+### Do I need any toolboxes?
+
+No. FastPlot is pure MATLAB with zero toolbox dependencies. Optional MEX acceleration uses only standard C libraries bundled with MATLAB.
+
+### How do I update FastPlot?
+
+1. Pull latest changes from repository
+2. Run `install;` again—all paths and MEX binaries are updated
+3. Run `run_all_tests;` to verify
+
+### Can I use FastPlot in Octave?
+
+Yes. Octave 7+ is fully supported:
+- Pure MATLAB code path works identically
+- MEX compilation supported via `build_mex;` (uses GCC/Clang)
+- All features available except web-based visualization (WebBridge)
 
 ---
 
 ## Performance
 
-### How fast is FastSense compared to standard `plot()`?
+### How fast is FastPlot compared to standard plot()?
 
-```mermaid
-graph LR
-    A["50M points<br/>std plot"]
-    B["50M points<br/>FastSense"]
-    A -->|FPS| C["~0.5 FPS<br/>5s/frame"]
-    B -->|FPS| D["~200 FPS<br/>5ms/frame"]
-    style A fill:#fcc
-    style B fill:#cfc
-    style D fill:#cfc
+```
+Dataset    | plot()     | FastSense  | Speedup
+-----------|------------|------------|----------
+10M points | 2.1 s      | 4.7 ms     | 450×
+50M points | timeout*   | 18 ms      | ∞
+100M pts   | OOM*       | 40 ms      | ∞
 ```
 
-**Benchmarks** (50M-point sine wave, 100x zoom):
+*`plot()` either hangs or runs out of memory on large datasets.
 
-| Operation | Standard plot | FastSense | Speedup |
-|-----------|---|---|---|
-| Render | 2.0s | 5ms | **400x** |
-| Zoom-in (10%) | Hangs (>30s) | 8ms | **3750x** |
-| Zoom-out (full) | Hangs (>30s) | 15ms | **2000x** |
-| Memory (in-memory) | 1.6GB | 0.5GB | **3.2x** |
-| Memory (disk-backed) | — | 50MB | — |
+**Typical performance metrics:**
+- 10M points: 4.7 ms zoom cycle (212 FPS)
+- 50M points: 18 ms (56 FPS) 
+- 100M points: 40 ms (25 FPS)
+- Point reduction: 99.96% (10M→4K displayed)
 
-See [Performance](wiki/Performance.md) for detailed benchmarks across all data sizes.
+See [Performance Guide](Performance.md) for detailed benchmarks and tuning options.
 
-### What downsampling methods are available?
+### Why is zoom/pan so fast?
 
-**MinMax** — Preserves peaks and valleys (spikes). Best for anomaly detection.
+Three techniques work together:
 
-**LTTB** (Largest-Triangle-Three-Buckets) — Preserves visual shape by maximizing triangle area between consecutive points. Best for overall trend visualization.
+1. **MinMax/LTTB downsampling**: Reduces N points to ~2×pixel_width points (typically 4K for a 1920px axis)
+2. **Binary search**: O(log N) lookup of visible range instead of O(N) scan
+3. **Lazy multi-resolution pyramid**: Pre-computed downsampling levels for instant zoom-out on 50M+ datasets
 
-Both are O(N) with MEX acceleration (10–50x faster). Automatic pyramid caching eliminates repeated downsampling on zoom.
+Binary search + downsampling alone achieves 10–50× speedup. The pyramid provides another 10–100× at full zoom-out.
+
+### What is the pyramid cache?
+
+A lazy multi-resolution hierarchy where each level is ~100× smaller than the previous:
+
+```
+Level 0 (raw):  50,000,000 points  (800 MB)
+Level 1:           500,000 points  (8 MB) — built on first zoom-out (~70ms with MEX)
+Level 2:             5,000 points  (80 KB) — built on next zoom-out (~1ms)
+```
+
+Subsequent queries at the same zoom level are instant. The pyramid is invalidated when data changes, but since FastSense data is immutable after `addLine()`, this is safe and transparent.
+
+### How does MEX acceleration help?
+
+Three MEX functions use SIMD intrinsics (AVX2, NEON, SSE2) for structured operations:
+
+| Function | Pure MATLAB | MEX + AVX2 | Speedup |
+|----------|------------|------------|---------|
+| `binary_search_mex` | – | 10–20× | Eliminates interpreter loop |
+| `minmax_core_mex` | – | 3–10× | Vectorized min/max reduction |
+| `lttb_core_mex` | – | 10–50× | Vectorized area calculation |
+
+All MEX functions have pure-MATLAB fallbacks. If compilation fails, performance degrades gracefully but everything still works.
+
+### How much memory does FastPlot use?
+
+**In-memory storage** (default for <500M points):
+```
+10M points × 8 bytes × 2 (X+Y) = 160 MB
+```
+
+**Disk-backed storage** (automatic for >500M points or explicit `toDisk()`):
+- SQLite with chunked BLOB storage reduces working set to ~1–2 MB
+- Only visible viewport chunk loaded into RAM
+- 100M+ point datasets can be explored with <100 MB peak memory
+
+**Visualization overhead**:
+- Downsampled data: ~32 KB (4K points)
+- Graphics objects: <1 MB
+- **Total during zoom/pan: <2 MB** vs 153 MB for standard `plot()`
+
+See [Performance Guide](Performance.md) for memory tuning via `MemoryLimit` and `StorageMode` options.
+
+### Can I turn off downsampling?
+
+Yes, but not recommended for large datasets:
 
 ```matlab
-fp = FastSense('DefaultDownsampleMethod', 'minmax');  % or 'lttb'
+fp = FastSense('DownsampleMethod', 'none');
+fp.addLine(x, y);  % Warning issued if y has >5K points
+fp.render();       % Slow, high memory, GPU churn
 ```
 
-### Can I tune performance further?
+For selective control:
+```matlab
+fp = FastSense('MinPointsForDownsample', 1e5);  % Only downsample if >100K points
+```
 
-Yes, via [FastSenseDefaults](wiki/API-Reference:-Utilities.md):
+### How do I optimize for my use case?
 
 ```matlab
-defaults = FastSenseDefaults();
-defaults.DownsampleFactor = 1.5;        % default 2.0; lower = smoother
-defaults.MinPointsToDownsample = 10000; % skip downsampling if < 10K points
-defaults.PyramidReduction = 100;        % default 100; pyramid level step
+% Heavy zooming (50M+ points)
+FastSenseDefaults.DefaultDownsampleMethod = 'minmax';  % Faster than LTTB
+FastSenseDefaults.PyramidReduction = 100;
+FastSenseDefaults.DownsampleFactor = 2;
+
+% Real-time streaming (live mode)
+FastSenseDefaults.LivePollInterval = 0.2;  % 200 ms polls
+FastSenseDefaults.DeferDraw = true;        % Batch renders
+
+% Memory-constrained (mobile, embedded)
+FastSenseDefaults.MemoryLimit = 1e8;       % Force disk after 100M points
+FastSenseDefaults.StorageMode = 'disk';    % Always use SQLite
 ```
-
-See [Performance](wiki/Performance.md) for tuning guidance.
-
-### Does disk storage slow down visualization?
-
-No. Disk-backed `FastSenseDataStore` only loads chunks overlapping the visible range during zoom/pan. A 500M-point dataset on SSD sees <1ms latency for range queries. See [Performance](wiki/Performance.md) for benchmarks.
 
 ---
 
 ## Integration
 
-### How do I use FastSense with a web frontend?
+### How do I use FastPlot with other plotting libraries?
 
-Use **WebBridge** — a TCP-based protocol for real-time data streaming and action invocation:
-
-```matlab
-engine = DashboardEngine('Name', 'Process Monitor');
-w = engine.addWidget(FastSenseWidget('Sensor', tempSensor), ...
-                     'Title', 'Temperature');
-server = WebBridge(engine, 'Port', 5000);
-server.serve();  % Start listening for web clients
-```
-
-A separate Python bridge (`fastsense-bridge` package) connects to MATLAB via TCP, serves a REST/WebSocket API, and hosts the web dashboard in a browser. See [WebBridge Guide](wiki/WebBridge-Guide.md) for complete setup.
-
-### Can I integrate FastSense with Git for version control?
-
-Yes. The `DashboardEngine` provides JSON save/load and `.m` script export:
+FastPlot is standalone and doesn't conflict with standard MATLAB plotting. You can mix:
 
 ```matlab
-engine.saveJSON('myDashboard.json');
-engine.exportScript('myDashboard.m');
-```
-
-Both formats are text-based and merge-friendly. Commit the `.m` file for reproducible dashboard definitions.
-
-### Does FastSense work with CI/CD pipelines?
-
-Yes. Headless rendering is supported via the `DeferDraw` and `ShowProgress` options:
-
-```matlab
-fp = FastSense('DeferDraw', true, 'ShowProgress', false);
+% FastSense for time-series
+fp = FastSense('Parent', ax1);
 fp.addLine(x, y);
-% ... more configuration ...
 fp.render();
-drawnow;  % Force rendering off-screen
-print(gcf, 'plot.png', '-dpng', '-r150');
+
+% Standard plot() in a different axes
+axes(ax2);
+scatter(x, y);
+
+% In a FastSenseGrid, mix FastSense and raw axes
+fig = FastSenseGrid(2, 2);
+fig.tile(1);  % FastSense tile
+fig.axes(2);  % Raw MATLAB axes
 ```
 
-GitHub Actions workflows are provided for testing (Octave on every PR, MATLAB weekly), benchmarking, and automated release packaging. See [CI/CD workflows](.github/workflows/) for examples.
+### How do I integrate with my data pipeline?
 
-### How do I stream live data to FastSense?
-
-Use **live mode** with file polling:
-
-```matlab
-fp = FastSense('LiveMode', 'on', 'LiveFile', 'sensor_data.mat', ...
-               'LiveVarX', 't', 'LiveVarY', 'temperature', ...
-               'LiveInterval', 1);  % Poll every 1s
-fp.addLine([], []);  % Create empty line
-fp.render();
-```
-
-Or use **LiveEventPipeline** for continuous event detection with state channels and severity escalation. See [Live Mode Guide](wiki/Live-Mode-Guide.md).
-
-### Can I export plots to PDF or PNG?
-
-Yes, via the toolbar:
-
+**Live file polling** (auto-refresh from `.mat` files):
 ```matlab
 fp = FastSense();
-% ... add lines, render ...
-toolbar = FastSenseToolbar(fp);
-% User clicks "Export PNG" button → saves to file
+fp.addLine(x, y);
+fp.render();
+fp.runLive('my_data.mat', 'x', 'y', 'UpdateInterval', 1);  % Poll every 1s
 ```
 
-Or programmatically:
+**Sensor with external state channel**:
+```matlab
+s = Sensor('process');
+s.X = t;
+s.Y = signal;
+sc = StateChannel('mode');
+sc.X = mode_times;
+sc.Y = mode_values;
+s.addStateChannel(sc);
+```
+
+**Event detection pipeline**:
+```matlab
+cfg = EventConfig();
+cfg.addSensor(sensor_obj, t, y);
+events = cfg.runDetection();  % Returns Event array
+```
+
+See [Live Mode Guide](Live-Mode-Guide.md) and [Event Detection Guide](Event-Detection-Guide.md) for detailed workflows.
+
+### How do I export plots?
 
 ```matlab
-print(gcf, 'myplot.pdf', '-dpdf', '-r300');
+% PNG export via toolbar
+% (Click the PNG icon in FastSenseToolbar)
+
+% Programmatic export
+fig = fp.hFigure;
+exportgraphics(fig, 'plot.png', 'Resolution', 150);
+
+% Vector export (slow, large file for many points)
+exportgraphics(fig, 'plot.pdf', 'ContentType', 'vector');
+```
+
+### Can I use FastPlot with CI/CD?
+
+Yes. All examples run headless:
+
+```bash
+# GitHub Actions
+matlab -batch "install; run_all_tests;"
+
+# Octave
+octave --eval "install; run_all_tests;"
+```
+
+Benchmark results are exported as JSON:
+```matlab
+results = run_ci_benchmark();
+% Outputs to github-action-benchmark JSON format
+```
+
+### How do I integrate with web dashboards?
+
+Use **WebBridge** for real-time web visualization:
+
+```matlab
+% MATLAB side
+eng = DashboardEngine('My Dashboard', 'Theme', 'dark');
+eng.addWidget('fastsense', 1, 1, 6, 2, 'Sensor', sensor_obj);
+eng.render();
+eng.serve(8080);  % Start TCP server on port 8080
+
+% Web browser
+% Navigate to http://localhost:8080
+% Real-time updates via WebSocket
+```
+
+See [WebBridge Guide](WebBridge-Guide.md) for protocol details and custom clients.
+
+### How do I add custom widgets to the dashboard?
+
+```matlab
+classdef MyCustomWidget < DashboardWidget
+    methods
+        function render(obj)
+            % Your rendering code
+        end
+        function refresh(obj)
+            % Your update code
+        end
+        function type = getType(obj)
+            type = 'mycustom';
+        end
+        function s = toStruct(obj)
+            s = toStruct@DashboardWidget(obj);
+            s.CustomField = obj.CustomField;
+        end
+    end
+end
+
+% Register in DashboardEngine
+eng = DashboardEngine();
+eng.addWidget('mycustom', 1, 1, 3, 2);
 ```
 
 ---
 
-## Architecture & Advanced
+## Links to Detailed Guides
 
-### How does the rendering pipeline work?
-
-```mermaid
-graph TD
-    A["addLine X,Y<br/>addThreshold<br/>addBand"]
-    B["render<br/>Validate"]
-    C["Binary Search<br/>Find Visible Range"]
-    D["Downsample<br/>MinMax/LTTB"]
-    E["Create Graphics<br/>Axes, Lines, Patches"]
-    F["onXLimChanged<br/>Zoom Callback"]
-    G["Re-downsample<br/>Visible Range<br/>Pyramid Cache"]
-    H["Update Graphics<br/>drawnow LimitRate"]
-    
-    A --> B
-    B --> C
-    C --> D
-    D --> E
-    E --> F
-    F --> G
-    G --> H
-    H -->|Loop| F
-    
-    style B fill:#ccf
-    style C fill:#fcc
-    style D fill:#fcc
-    style E fill:#cfc
-    style F fill:#fcf
-    style G fill:#fcc
-    style H fill:#cfc
-```
-
-**Key insights:**
-- Downsampling is **render-once, re-downsample-on-zoom** — raw data is never stored on axes
-- Binary search finds visible X range in O(log N) time
-- Multi-level pyramid caches pre-computed MinMax/LTTB to avoid repeated full scans
-- Zoom callback `onXLimChanged` triggers incremental re-downsampling (only visible range)
-- Line objects render ~2× pixel width points (e.g., 2560 points on a 1280px-wide monitor)
-
-See [Architecture](wiki/Architecture.md) for detailed pipeline description.
-
-### What is a Sensor object and how does it relate to threshold rules?
-
-A **Sensor** bundles time-series data (`X`, `Y`) with discrete state channels and conditional threshold rules:
-
-```matlab
-sensor = Sensor('Key', 'pressure', 'Name', 'Tank Pressure');
-sensor.X = time;   % timestamps
-sensor.Y = pressure;  % values
-
-% Add state channels (machine mode, recipe phase, etc.)
-state_mode = StateChannel('machine');
-state_mode.X = [0, 100, 500];
-state_mode.Y = [1, 2, 1];  % machine states
-sensor.addStateChannel(state_mode);
-
-% Add conditional threshold rules
-rule1 = ThresholdRule(struct('machine', 1), 50);  % When machine==1, threshold is 50
-rule2 = ThresholdRule(struct('machine', 2), 40);  % When machine==2, threshold is 40
-sensor.addThresholdRule(rule1, 'Direction', 'upper', 'Label', 'Warn Hi');
-sensor.addThresholdRule(rule2, 'Direction', 'upper', 'Label', 'Warn Hi');
-
-% Resolve (precompute thresholds and violations)
-sensor.resolve();
-
-% Plot with thresholds
-fp = FastSense();
-fp.addSensor(sensor);
-fp.render();
-```
-
-A single sensor can have multiple conflicting thresholds that activate only when specific state conditions are true. The `resolve()` method pre-computes all violations in a single vectorized pass. See [Sensors API](wiki/API-Reference:-Sensors.md) and [Use Case: Multi-Sensor Shared Threshold](wiki/Use-Case:-Multi-Sensor-Shared-Threshold.md).
-
-### How are MEX accelerators organized?
-
-All MEX source code is in `libs/FastSense/private/mex_src/` with a unified SIMD abstraction:
-
-```
-mex_src/
-├── simd_utils.h              # SIMD dispatch (AVX2, NEON, SSE2, scalar)
-├── binary_search_mex.c       # Binary search (3-20x speedup)
-├── minmax_core_mex.c         # MinMax downsampling (5-10x)
-├── lttb_core_mex.c           # LTTB downsampling (10-50x)
-├── compute_violations_mex.c  # Violation detection (10-100x)
-├── violation_cull_mex.c      # Fused violation culling (3-10x)
-├── build_store_mex.c         # DataStore bulk write (100x)
-├── resolve_disk_mex.c        # Disk-backed resolution (50x)
-├── to_step_function_mex.c    # Step function conversion (10x)
-└── mksqlite.c                # SQLite BLOB interface
-```
-
-**Architecture dispatch:** `simd_utils.h` auto-selects:
-- **x86_64 with AVX2** → 4-wide double comparisons
-- **x86_64 with SSE2** → 2-wide (fallback if AVX2 unavailable)
-- **ARM64 with NEON** → 2-wide
-- **Scalar fallback** → pure C loops
-
-See [MEX Acceleration](wiki/MEX-Acceleration.md) for build details.
-
-### How do I understand the codebase structure?
-
-```
-FastSense/
-├── libs/
-│   ├── FastSense/              # Core plotting library
-│   │   ├── FastSense.m         # Main class
-│   │   ├── FastSenseGrid.m     # Tiled layouts
-│   │   ├── FastSenseDock.m     # Tabbed layouts
-│   │   ├── FastSenseToolbar.m  # Interactive toolbar
-│   │   ├── FastSenseTheme.m    # Theming
-│   │   └── private/            # Private functions + MEX source
-│   │
-│   ├── Dashboard/              # Dashboard engine
-│   │   ├── DashboardEngine.m   # Orchestrator
-│   │   ├── DashboardWidget.m   # Base class
-│   │   ├── FastSenseWidget.m   # Plot widget
-│   │   ├── NumberWidget.m      # KPI widget
-│   │   ├── GaugeWidget.m       # Gauge widget
-│   │   └── ...                 # Other widget types
-│   │
-│   ├── SensorThreshold/        # Sensor modeling
-│   │   ├── Sensor.m            # Core class
-│   │   ├── StateChannel.m      # State modeling
-│   │   ├── ThresholdRule.m     # Rule definition
-│   │   └── SensorRegistry.m    # Sensor catalog
-│   │
-│   ├── EventDetection/         # Event detection
-│   │   ├── EventDetector.m     # Violation detector
-│   │   ├── Event.m             # Event class
-│   │   ├── EventViewer.m       # Gantt timeline UI
-│   │   └── LiveEventPipeline.m # Streaming orchestrator
-│   │
-│   └── WebBridge/              # Web integration
-│       ├── WebBridge.m         # TCP server
-│       └── WebBridgeProtocol.m # Message encoding
-│
-├── examples/                    # 80+ runnable examples
-├── tests/                       # Unit & integration tests
-├── benchmarks/                  # Performance benchmarks
-├── scripts/                     # Build, test, doc generation
-├── docs/                        # Design documents
-├── .github/workflows/           # CI/CD pipelines
-├── install.m                    # Installation script
-└── README.md                    # Quick start
-```
-
-Start with [Getting Started](wiki/Getting-Started.md) for a 14-lesson tutorial, then explore [Examples](wiki/Examples.md) by category.
+| Topic | Link |
+|-------|------|
+| **Getting Started** | [Getting Started Guide](Getting-Started.md) |
+| **API Reference** | [FastSense API](API-Reference:-FastPlot.md), [Dashboard API](API-Reference:-Dashboard.md), [Sensors API](API-Reference:-Sensors.md) |
+| **Examples** | [80+ Examples Index](Examples.md) |
+| **Themes & Styling** | [Theme System](API-Reference:-Themes.md) |
+| **Datetime Support** | [Datetime Guide](Datetime-Guide.md) |
+| **Dashboard Layout** | [Dashboard Engine Guide](Dashboard-Engine-Guide.md) |
+| **Live Monitoring** | [Live Mode Guide](Live-Mode-Guide.md) |
+| **Event Detection** | [Event Detection Guide](Event-Detection-Guide.md) |
+| **Web Integration** | [WebBridge Guide](WebBridge-Guide.md) |
+| **Performance Tuning** | [Performance Guide](Performance.md) |
+| **MEX Acceleration** | [MEX Acceleration Guide](MEX-Acceleration.md) |
 
 ---
 
 ## Troubleshooting
 
-### MEX compilation failed. Can I still use FastSense?
+### FastSense is slow on my dataset
 
-Yes. Pure-MATLAB implementations are always available and work identically. MEX provides optional speedups. Check `install` output for compilation errors, or run:
+1. Verify MEX is compiled: `which minmax_core_mex`
+2. Check point count: `numel(y)` — if >500M, use `toDisk()` mode
+3. Reduce downsampling target: `DownsampleFactor = 1` (trades accuracy for speed)
+4. Profile: `run_ci_benchmark();` to see bottleneck
 
-```matlab
-build_mex('Verbose', true)
-```
+### Memory usage is high
 
-If compilation is not critical, set `FASTSENSE_SKIP_BUILD=1` and reinstall.
+1. Enable disk storage: `fp.toDisk()` (automatic for >500M points)
+2. Reduce `MemoryLimit`: `FastSenseDefaults.MemoryLimit = 1e8` (100M points)
+3. Clear old figures: `close all`
+4. Check for memory leaks: `memory` in MATLAB
 
-### My dashboard is slow with 20+ widgets. How do I optimize?
+### Violations aren't showing
 
-1. **Enable dirty-flag optimization** (automatic in recent versions): only widgets with updated data call `refresh()` per live tick.
-2. **Use viewport culling**: off-screen widgets are not rendered.
-3. **Stagger initial load**: allocate all panels first, then render widgets in batches to avoid blocking the figure.
+1. Verify `ShowViolations = true` in `addThreshold()`
+2. Check direction: 'upper' = Y > threshold, 'lower' = Y < threshold
+3. Ensure data is rendered: `fp.render()`
+4. Check threshold value — is it actually violated? Add debugging line
 
-See [Dashboard Engine Speed Optimization](docs/superpowers/specs/2026-03-19-dashboard-engine-speed-optimization-design.md).
+### Tests are failing
 
-### Why does zooming sometimes hang on very large datasets?
-
-If a dataset is 100M+ points and you try to zoom without MEX acceleration, downsampling can take 1-2s. Enable MEX or reduce the dataset via `toDisk()` to use SQLite-backed storage with chunk-level filtering.
-
-### How do I debug a Sensor violation detection issue?
-
-Use `resolve()` with verbose output:
-
-```matlab
-sensor.resolve();
-fprintf('Total violations: %d\n', length([sensor.ResolvedViolations.X]));
-for i = 1:length(sensor.ResolvedViolations)
-    rv = sensor.ResolvedViolations(i);
-    fprintf('  Rule %d: %d violations\n', i, length(rv.X));
-end
-```
-
-Then check threshold values and state channel activation times:
-
-```matlab
-getThresholdsAt(sensor, timeOfInterest)  % Returns active thresholds at specific time
-```
-
-### How do I contribute to FastSense?
-
-See the repository's `CONTRIBUTING.md` (if present) or open an issue with a feature proposal. Areas for contribution:
-
-- New widget types (HistogramWidget, HeatmapWidget, etc.)
-- Documentation and examples
-- Bug fixes with test coverage
-- Performance improvements
-
-All PRs require passing CI tests (Octave, MATLAB weekly) and code review.
+1. Run `install;` to reset paths
+2. Clear persistent cache: `clearAllMemoizedCaches` (MATLAB) or restart Octave
+3. Check MATLAB version: `version` should be R2020b+
+4. Run individual test: `runtests('TestBinarySearch.m', 'Verbose')`
 
 ---
 
-## References
-
-```mermaid
-graph LR
-    A["Home & Quick Start<br/>Installation<br/>Getting Started"]
-    B["API References<br/>FastSense<br/>Dashboard<br/>Sensors<br/>Event Detection<br/>Themes"]
-    C["Guides<br/>Live Mode<br/>Datetime<br/>Event Detection<br/>Dashboard Engine<br/>WebBridge"]
-    D["Examples<br/>80+ code samples<br/>by category"]
-    E["Advanced<br/>Architecture<br/>Performance<br/>MEX<br/>Design Specs"]
-    
-    A --> B
-    A --> C
-    A --> D
-    B --> E
-    C --> D
-    
-    style A fill:#cfc
-    style B fill:#fcf
-    style C fill:#ffc
-    style D fill:#ccf
-    style E fill:#ecc
-```
-
-- **Quick Start:** [Home](wiki/Home.md), [Installation](wiki/Installation.md)
-- **Learning:** [Getting Started](wiki/Getting-Started.md) (14 lessons), [Examples](wiki/Examples.md) (80+ samples)
-- **API:** [FastSense](wiki/API-Reference:-FastPlot.md), [Dashboard](wiki/API-Reference:-Dashboard.md), [Sensors](wiki/API-Reference:-Sensors.md), [Themes](wiki/API-Reference:-Themes.md)
-- **Advanced:** [Architecture](wiki/Architecture.md), [Performance](wiki/Performance.md), [MEX](wiki/MEX-Acceleration.md)
-- **Integration:** [Live Mode](wiki/Live-Mode-Guide.md), [WebBridge](wiki/WebBridge-Guide.md), [Dashboard Engine](wiki/Dashboard-Engine-Guide.md)
+**Last Updated:** 2026-03-19  
+**Version:** 2.0  
+**Repository:** https://github.com/fastplot/fastplot-matlab

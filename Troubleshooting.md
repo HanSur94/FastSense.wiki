@@ -1,965 +1,962 @@
-# Troubleshooting
+# Troubleshooting Guide
 
-## Overview
-
-FastSense and related libraries are designed to be robust across MATLAB and Octave platforms. This page provides solutions for common issues organized by category.
-
-**Use the navigation below to find your problem:**
+## Common Issues and Solutions
 
 ```mermaid
 graph TD
-    A["🔧 Troubleshooting Guide"] --> B["Installation & Setup"]
-    A --> C["Runtime Errors"]
-    A --> D["Performance Issues"]
-    A --> E["Visualization Problems"]
-    A --> F["Data & Storage"]
-    A --> G["Dashboard & UI"]
+    A[Problem] --> B{Category?}
+    B -->|Installation| C[Installation Issues]
+    B -->|Runtime| D[Runtime Issues]
+    B -->|Performance| E[Performance Issues]
+    B -->|Data| F[Data & Plotting Issues]
+    B -->|Integration| G[Integration Issues]
     
-    B --> B1["MEX Compilation Fails"]
-    B --> B2["Path/Library Not Found"]
-    B --> B3["Octave Compatibility"]
-    
-    C --> C1["Out of Memory"]
-    C --> C2["Segmentation Fault"]
-    C --> C3["Class/Function Not Found"]
-    
-    D --> D1["Slow Rendering"]
-    D --> D2["Zoom/Pan Lags"]
-    D --> D3["Downsampling Issues"]
-    
-    E --> E1["Thresholds Not Showing"]
-    E --> E2["Axes Labels Wrong"]
-    E --> E3["Colors/Themes Not Applied"]
-    
-    F --> F1["File I/O Errors"]
-    F --> F2["Data Corruption"]
-    F --> F3["SQLite Issues"]
-    
-    G --> G1["Dashboard Won't Open"]
-    G --> G2["Widgets Not Rendering"]
-    G --> G3["Live Mode Not Updating"]
+    C --> C1["MEX Compilation<br/>Path Setup<br/>Octave Compatibility"]
+    D --> D1["Memory Errors<br/>Graphics Issues<br/>Crashes"]
+    E --> E1["Slow Zoom/Pan<br/>High Memory Usage<br/>Large Datasets"]
+    F --> F1["NaN Handling<br/>Datetime Issues<br/>Thresholds Not Showing"]
+    G --> G1["Dashboard Issues<br/>Sensor Integration<br/>Event Detection"]
 ```
 
 ---
 
-## Installation & Setup
+## Installation Issues
 
 ### MEX Compilation Fails
 
 **Symptom:**
 ```
-Error: mex failed. Check the compiler settings and that the MEX file name is properly specified.
-Error: "simd_utils.h: No such file or directory"
+Error using mex
+Compilation of mex_src/minmax_core_mex.c failed. 
+Compiler not found or compiler options invalid.
 ```
 
 **Likely Causes:**
-- Compiler not installed or misconfigured
-- Source directory path contains spaces or special characters
-- SIMD instruction set not supported on your CPU
+- C compiler not installed or not on PATH
+- MATLAB MEX configuration missing
+- Incompatible compiler flags for architecture
 
 **Solution:**
 
-1. **Verify compiler is installed:**
-   - **MATLAB:** `mex -setup C` should list a configured compiler
-   - **Octave:** `which mkoctfile` should return a path
+1. **Install compiler:**
+   - **macOS:** Xcode Command Line Tools: `xcode-select --install`
+   - **Windows:** Microsoft Visual Studio C++ compiler or MinGW
+   - **Linux:** GCC: `sudo apt-get install build-essential` (Ubuntu/Debian)
 
-2. **Check CPU SIMD support:**
-   - **Windows/Linux/Mac (x86_64):** Run `cat /proc/cpuinfo | grep avx2` (Linux) or equivalent. Most modern CPUs support AVX2 (2013+)
-   - **ARM64:** NEON should be available on all ARM64 processors
-
-3. **Force fallback compilation:**
+2. **Configure MATLAB MEX:**
    ```matlab
-   % Edit build_mex.m line ~40:
-   flags = [baseFlags, ' -DUSE_SCALAR_ONLY'];  % Compile without SIMD
-   install()  % Re-run build
+   mex -setup C   % Interactively select compiler
    ```
 
-4. **Clean and rebuild:**
+3. **Rebuild MEX files with fallback:**
    ```matlab
-   % Delete old MEX files
-   delete('libs/FastSense/private/*.mexw64');      % Windows
-   delete('libs/FastSense/private/*.mex*64');     % Linux
-   delete('libs/FastSense/private/*.mexmaca64');  % Mac
-   
-   % Rebuild
-   install()
+   build_mex();   % Auto-detects architecture, tries AVX2, falls back to SSE2
    ```
 
-5. **Check for path issues:**
-   - Ensure FastSense repo path does **not** contain spaces: `'/Users/My Name/FastSense'` → move to `'/Users/myname/FastSense'`
-   - Use absolute paths in `build_mex.m` if relative paths fail
-
-6. **Enable verbose output:**
+4. **Verify fallback:**
    ```matlab
-   % In build_mex.m, change compile line:
-   eval(sprintf('%s -v %s', compiler_cmd, src_files));  % -v for verbose
+   % If MEX fails, FastSense still works (slower, pure MATLAB)
+   fp = FastSense();
+   fp.addLine(x, y);
+   fp.render();  % Will run without MEX, no errors
    ```
 
-**Still failing?** See [Collecting Diagnostic Info](#collecting-diagnostic-information) and open an issue with the full compiler output.
+**Still stuck?** Run `build_mex()` with debug output:
+```matlab
+dbstop if error
+build_mex()
+```
 
 ---
 
-### Path/Library Not Found
+### install.m Doesn't Add Paths
 
 **Symptom:**
 ```
 Undefined function or variable 'FastSense'.
-Undefined function or variable 'Sensor'.
 ```
 
 **Likely Causes:**
-- `install.m` not run after cloning
-- Path corrupted (old FastSense path still referenced)
-- Working directory is wrong
+- `install.m` not run from project root
+- Paths not saved to startup
+- Octave vs MATLAB path handling differences
 
 **Solution:**
 
-1. **Run installation:**
+1. **Run install from project root:**
    ```matlab
-   cd /path/to/FastSense
-   install()  % Adds all paths, compiles MEX
+   cd /path/to/FastPlot
+   install;
    ```
 
-2. **Verify paths were added:**
+2. **Verify paths added:**
    ```matlab
-   which FastSense   % Should return path/to/libs/FastSense/FastSense.m
-   which Sensor      % Should return path/to/libs/SensorThreshold/Sensor.m
+   which FastSense     % Should show full path to FastSense.m
+   which Sensor        % Should show full path to Sensor.m
    ```
 
-3. **Clear stale paths:**
+3. **Manually add if needed:**
    ```matlab
-   rmpath('/old/path/to/FastSense')  % Remove old installations
-   restoredefaultpath                 % Reset to factory defaults
-   install()                          % Fresh install
+   addpath('/path/to/FastPlot/libs/FastSense');
+   addpath('/path/to/FastPlot/libs/SensorThreshold');
+   addpath('/path/to/FastPlot/libs/EventDetection');
+   addpath('/path/to/FastPlot/libs/Dashboard');
+   addpath('/path/to/FastPlot/libs/WebBridge');
    ```
 
-4. **Check `savepath` state (MATLAB only):**
+4. **For Octave (different syntax):**
    ```matlab
-   % If paths don't persist after restart:
-   savepath  % Save paths to userpath
-   ```
-
-5. **For Octave**, edit `~/.octaverc` to add:
-   ```octave
-   addpath('/path/to/FastSense/libs/FastSense');
-   addpath('/path/to/FastSense/libs/Dashboard');
-   addpath('/path/to/FastSense/libs/EventDetection');
-   addpath('/path/to/FastSense/libs/SensorThreshold');
-   addpath('/path/to/FastSense/libs/WebBridge');
+   addpath('/path/to/FastPlot/libs/FastSense');
+   % Octave uses ~ for home, no savepath() in recent versions
    ```
 
 ---
 
-### Octave Compatibility
+### "Cannot Find Private Function"
 
 **Symptom:**
-- MATLAB code runs fine, Octave throws `error: ...`
-- `PostSet` listeners not working
-- Datetime objects don't exist
+```
+Undefined function 'binary_search' in namespace.
+```
 
 **Likely Causes:**
-- Feature not available in GNU Octave (older syntax or missing class)
-- Octave version < 6.0
+- Private function path not on MATLAB path (MATLAB R2025b change)
+- FastSense.m not finding `private/` subdirectory
+
+**Solution:**
+
+The test suite auto-handles this via `add_fastsense_private_path.m`:
+
+```matlab
+% In tests/add_fastsense_private_path.m
+if ~isempty(regexp(version, 'R2025b', 'once'))
+    % Create proxy directory for private functions
+    privateDir = tempdir;
+    % Copy private/*.m to proxy, add proxy to path
+else
+    addpath('private');
+end
+```
+
+For normal usage, private functions are resolved automatically when called from `FastSense.m`.
+
+---
+
+## Runtime Issues
+
+### Out of Memory on Large Datasets
+
+**Symptom:**
+```
+Error: Out of memory. Type "help memory" for your options.
+Data size: 100M points, ~1600 MB for single double array.
+```
+
+**Likely Causes:**
+- Dataset exceeds available RAM
+- No disk-backed storage enabled
+- Multiple copies of data in memory (redundant downsampling buffers)
+
+**Solution:**
+
+1. **Enable disk-backed storage:**
+   ```matlab
+   fp = FastSense();
+   fp.addLine(x, y, 'StorageMode', 'auto', 'MemoryLimit', 500e6);  % 500 MB limit
+   ```
+   
+   On first render, if line exceeds 500 MB, data is automatically moved to disk:
+   ```matlab
+   fp.render();  % Creates SQLite FastSenseDataStore transparently
+   ```
+
+2. **Check storage mode:**
+   ```matlab
+   isOnDisk = fp.isDataOnDisk(1);  % true = disk-backed, false = memory
+   ```
+
+3. **Force disk storage:**
+   ```matlab
+   fp.addLine(x, y, 'StorageMode', 'disk');  % Always use disk
+   fp.render();
+   ```
+
+4. **Check memory usage:**
+   ```matlab
+   memstat = memory;
+   fprintf('Available: %.1f GB\n', memstat.MemAvailableAllArrays / 1e9);
+   ```
+
+5. **If still OOM, use chunked reads:**
+   ```matlab
+   % Load and plot in chunks
+   chunkSize = 5e6;  % 5M points per chunk
+   for i = 1:chunkSize:numel(x)
+       idx = i:min(i+chunkSize-1, numel(x));
+       if i == 1
+           fp = FastSense();
+           fp.addLine(x(idx), y(idx));
+       else
+           fp.Lines(1).X = [fp.Lines(1).X x(idx)];
+           fp.Lines(1).Y = [fp.Lines(1).Y y(idx)];
+       end
+   end
+   fp.render();
+   ```
+
+---
+
+### Graphics Errors on Render
+
+**Symptom:**
+```
+Error using graphics.internal.updateGraphicsFromUDD
+Invalid XData for Line object. XData must not contain NaN...
+```
+
+**Likely Causes:**
+- NaN values in X or Y not properly handled
+- X is not monotonically increasing
+- Threshold line construction created NaN batching error
+
+**Solution:**
+
+1. **Check for NaN in X (fatal):**
+   ```matlab
+   if any(isnan(x))
+       error('X contains NaN. NaN allowed only in Y (data gaps).');
+   end
+   ```
+
+2. **Check monotonicity:**
+   ```matlab
+   if ~all(diff(x) > 0)
+       [x, idx] = sort(x);
+       y = y(idx);
+       warning('X was not monotonic. Auto-sorted.');
+   end
+   ```
+
+3. **Validate line properties:**
+   ```matlab
+   fp.addLine(x, y);
+   % Check stored data
+   disp(fp.Lines(1));  % Inspect stored line struct
+   ```
+
+4. **Use clean data:**
+   ```matlab
+   % Remove points with NaN in either X or Y
+   valid = ~isnan(x) & ~isnan(y);
+   x = x(valid);
+   y = y(valid);
+   fp.addLine(x, y);
+   ```
+
+---
+
+### Octave Compatibility Issues
+
+**Symptom:**
+```
+Error: 'datetime' is undefined.
+Error: PostSet listeners not supported.
+```
+
+**Likely Causes:**
+- Code uses MATLAB-only features
+- Octave version < 7.0
+- Missing octave-finance or octave-statistics package
 
 **Solution:**
 
 1. **Check Octave version:**
-   ```octave
-   version  % Should be >= 6.0
+   ```matlab
+   version  % Should be 7.0+
    ```
 
-2. **Disable MATLAB-only features:**
+2. **For datetime (MATLAB-only):**
+   - Octave supports `datenum` but not `datetime` objects
+   - Workaround: convert to `datenum` manually
    ```matlab
-   if ~isempty(ver('octave'))
-       % Running in Octave
-       % Disable: PostSet listeners, datetime objects, newer graphics features
-       use_postset = false;
-   else
-       use_postset = true;
+   % MATLAB: datetime objects auto-convert
+   x_dt = datetime('2024-01-01') + hours(0:1e6);
+   % Octave: use datenum directly
+   x_dn = datenum('2024-01-01') + (0:1e6) / 24;
+   fp.addLine(x_dn, y);
+   ```
+
+3. **For linked axes (MATLAB R2020b+):**
+   - Octave < 9.0 doesn't support `PostSet` property listeners
+   - Workaround: manual zoom synchronization
+   ```matlab
+   % Instead of LinkGroup, manually link axes
+   ax1 = axes; ax2 = axes;
+   linkaxes([ax1 ax2], 'x');  % Octave-compatible
+   ```
+
+4. **For live mode:**
+   - Octave doesn't support `drawnow limitrate`
+   - Workaround: use `pause()` for frame capping
+   ```matlab
+   tic;
+   drawnow;
+   elapsed = toc;
+   if elapsed < 0.05
+       pause(0.05 - elapsed);  % Target 20 FPS
    end
-   ```
-
-3. **Datetime workaround (Octave):**
-   ```matlab
-   % Instead of:
-   x = datetime(2024, 1, 1):hours(1):datetime(2024, 1, 2);
-   
-   % Use datenum:
-   x = datenum([2024 1 1 0 0 0]):hours(1)/24:datenum([2024 1 2 0 0 0]);
-   ```
-
-4. **Run Octave tests separately:**
-   ```matlab
-   % In Octave, run:
-   run_all_tests()  % Auto-detects Octave and runs function-based tests
-   ```
-
----
-
-## Runtime Errors
-
-### Out of Memory
-
-**Symptom:**
-```
-Error: Out of memory. Type 'help memory' for usage information.
-```
-
-**Likely Causes:**
-- Dataset larger than available RAM
-- Multiple large FastSense plots loaded simultaneously
-- Pyramid cache / downsampling buffers not cleaned up
-
-**Solution:**
-
-1. **Enable disk-backed storage for large datasets:**
-   ```matlab
-   fp = FastSense();
-   fp.addLine(X, Y, 'StorageMode', 'disk', 'MemoryLimit', 2e9);  % 2 GB limit
-   fp.render();
-   ```
-   This routes data > 2 GB to SQLite automatically.
-
-2. **Use `FastSenseDataStore` directly:**
-   ```matlab
-   store = FastSenseDataStore('my_large_data.mat', 'X', 't', 'Y', 'signal');
-   fp = FastSense();
-   fp.addLine(store);
-   fp.render();
-   ```
-
-3. **Process in chunks (for 100M+ points):**
-   ```matlab
-   chunk_size = 1e6;  % 1M points per chunk
-   for i = 1:chunk_size:numel(X)
-       idx = i:min(i+chunk_size-1, numel(X));
-       % Process X(idx), Y(idx)
-   end
-   ```
-
-4. **Clear unused variables:**
-   ```matlab
-   % After creating FastSense/Sensor, you can free original arrays
-   clear X Y       % Original data now owned by FastSense
-   fp.render();    % Only visible points in memory during render
-   ```
-
-5. **Monitor memory during live mode:**
-   ```matlab
-   % In FastSenseDefaults.m or before startLive():
-   FastSenseDefaults.LiveMemoryLimit = 1e9;  % 1 GB max
-   ```
-
-**Verification:**
-```matlab
-memory  % MATLAB: show memory usage
-ps aux | grep octave  % Octave: monitor process size
-```
-
----
-
-### Segmentation Fault
-
-**Symptom:**
-```
-Segmentation violation detected at ... PC ...
-Octave encountered a fatal error and exited.
-```
-
-**Likely Causes:**
-- MEX function accessing invalid memory (heap corruption, out-of-bounds access)
-- Octave crash in a subprocess during testing
-- Graphics handle use-after-free (deleting figure while FastSense still references it)
-
-**Solution:**
-
-1. **Identify the failing MEX function:**
-   ```matlab
-   % Disable MEX, use pure MATLAB:
-   edit libs/FastSense/build_mex.m
-   % Comment out all mex() calls
-   % This forces fallback to pure-MATLAB implementations
-   ```
-
-2. **Isolate the crash with a minimal script:**
-   ```matlab
-   % Try with increasing data size:
-   x = linspace(0, 10, 1e6);
-   y = sin(x) + randn(size(x)) * 0.1;
-   
-   fp = FastSense();
-   fp.addLine(x, y);
-   fp.render();  % Does this crash?
-   
-   % If yes, try without MEX:
-   % ... (disable MEX as above)
-   ```
-
-3. **Check for double-free in dashboard code:**
-   ```matlab
-   % Make sure you're not deleting figures while widgets are active:
-   de = DashboardEngine('Name', 'Test');
-   w = FastSenseWidget('Sensor', mySensor);
-   de.addWidget(w);
-   de.render();
-   
-   pause(5);
-   % Don't do this:
-   close(de.hFigure);   % Deletes while widgets still reference children
-   
-   % Do this instead:
-   de.delete();  % Proper cleanup
-   ```
-
-4. **Run Octave tests with crash resilience:**
-   ```matlab
-   % tests/run_all_tests.m already isolates tests in subprocesses
-   % If a test crashes, others continue:
-   run_all_tests()
-   ```
-
-5. **Enable debug symbols for MEX:**
-   ```matlab
-   % In build_mex.m:
-   CFLAGS = [CFLAGS, ' -g'];  % Add debug symbols
-   % Then rebuild and use a debugger (lldb, gdb)
-   ```
-
-**Report with debug info:**
-```matlab
-% Collect detailed crash info:
-system('ulimit -c unlimited');  % Enable core dump
-% ... reproduce crash ...
-system('gdb -c core -ex bt');  % Get backtrace
-```
-
----
-
-### Class/Function Not Found
-
-**Symptom:**
-```
-Undefined function or variable 'Sensor'.
-Undefined function or variable 'Threshold'.
-Error: class definition required for superclass 'handle'
-```
-
-**Likely Causes:**
-- Private functions not on path (tested files call `addpath('private')`)
-- Class syntax not recognized (Octave < 5.0 doesn't support `classdef`)
-- Name collision with MATLAB built-in functions
-
-**Solution:**
-
-1. **Check MATLAB/Octave version:**
-   ```matlab
-   ver                % Show version info
-   version -release   % Show release year
-   ```
-   Minimum: MATLAB R2018b, Octave 5.0
-
-2. **For private functions in tests:**
-   ```matlab
-   % tests/add_fastsense_private_path.m does this automatically:
-   addpath(genpath('libs/FastSense/private'));  % Exposes private functions for tests
-   ```
-
-3. **Check for name collisions:**
-   ```matlab
-   which -all Sensor   % Show all definitions
-   which Sensor        % Show which one is used
-   
-   % If collision:
-   clear all           % Clear workspace
-   close all           % Close figures
-   % Reload paths with proper priority
-   ```
-
-4. **Verify class definition:**
-   ```matlab
-   % Sensor.m should start with:
-   classdef Sensor < handle
-       properties
-           ...
-       end
-   end
-   
-   % If syntax error, check file encoding (should be UTF-8)
    ```
 
 ---
 
 ## Performance Issues
 
-### Slow Rendering
+### Zoom/Pan Sluggish on Large Datasets
 
 **Symptom:**
-- First `render()` call takes 10+ seconds on 1M points
-- Downsampling appears to hang
-- MEX functions not being called
+```
+Zooming 50M-point dataset at full zoom-out takes 5+ seconds.
+FPS drops below 10.
+```
 
 **Likely Causes:**
-- MEX not compiled (falling back to slow pure-MATLAB)
-- `DownsampleFactor` set too high (forcing full-size pyramids)
-- Bad downsampling algorithm choice (LTTB vs MinMax)
+- Full-dataset MinMax downsampling on every zoom (O(N) per frame)
+- Pyramid cache not built yet (first zoom-out trigger)
+- MEX not compiled (pure MATLAB fallback slower)
 
 **Solution:**
 
-1. **Verify MEX is loaded:**
+1. **Check pyramid cache status:**
    ```matlab
-   % Check MEX compilation status:
-   which binary_search_mex
-   which minmax_core_mex
-   which lttb_core_mex
-   
-   % If empty, MEX not compiled. Compile:
-   install()
+   hasPyramid = ~isempty(fp.Lines(1).Pyramid);
+   disp(['Pyramid cached: ' mat2str(hasPyramid)]);
    ```
 
-2. **Check downsampling method:**
+2. **Trigger pyramid build during first zoom-out:**
    ```matlab
-   fp = FastSense('DefaultDownsampleMethod', 'minmax');  % Fast
-   % vs
-   fp = FastSense('DefaultDownsampleMethod', 'lttb');    % Slower but better shape
-   
-   % For interactive plots:
-   fp.DownsampleFactor = 2;  % MinMax is fine, zoom out quickly
-   
-   % For publication quality:
-   fp.DownsampleFactor = 0.5;  % LTTB, full detail preserved
-   ```
-
-3. **Enable progress reporting:**
-   ```matlab
-   fp = FastSense('ShowProgress', true, 'DeferDraw', false);
-   fp.addLine(X, Y);
-   fp.render();  % Console shows downsampling progress
-   ```
-
-4. **Profile the bottleneck:**
-   ```matlab
-   profile on
-   fp = FastSense();
-   fp.addLine(X, Y);
    fp.render();
-   profile off
-   profview  % Show timing breakdown
+   % First zoom-out (~70ms with MEX, ~500ms pure MATLAB) builds level 1
+   ax = fp.hAxes;
+   ax.XLim = [ax.XLim(1) ax.XLim(1) + (ax.XLim(2) - ax.XLim(1)) / 100];  % Zoom to 1%
+   pause(1);  % Wait for pyramid build
+   % Second zoom-out at same level is instant
    ```
 
-5. **Benchmark rendering time:**
+3. **Verify MEX compilation:**
    ```matlab
-   % Run benchmarks:
-   cd benchmarks/
-   benchmark  % Full suite
-   % or individual:
-   run('benchmark.m')  % Compare FastSense vs plot()
-   run('benchmark_zoom.m')  % Zoom performance
+   exist('minmax_core_mex', 'file')  % Should be 3 (MEX file)
+   ```
+   If 0, rebuild:
+   ```matlab
+   build_mex();
+   ```
+
+4. **Reduce data with LTTB instead of MinMax:**
+   ```matlab
+   % LTTB better preserves shape at extreme zoom-out, uses pre-built pyramid
+   fp.addLine(x, y, 'DownsampleMethod', 'lttb');
+   ```
+
+5. **Increase downsampling factor (lose detail):**
+   ```matlab
+   % Default: 2 points per pixel (min + max), reduces to 4K on 1920px screen
+   % Increase to 1 point per pixel for extreme zoom-out
+   FastSenseDefaults().DownsampleFactor = 1;
    ```
 
 ---
 
-### Zoom/Pan Lags
+### High Memory Usage During Rendering
 
 **Symptom:**
-- Zooming causes 1-2 second freezes
-- Pan is jittery
-- Frame rate drops below 30 FPS during zoom
+```
+Creating FastSense for 10M points uses 300+ MB (80 MB expected).
+```
 
 **Likely Causes:**
-- Viewport re-downsampling is slow (O(N) work per zoom)
-- Graphics rendering saturated (too many violation markers)
-- Live mode timer interfering with zoom callbacks
+- Downsampling buffers allocated per line (not pooled)
+- Extra copies of data during upsampling on zoom-in
+- Theme/graphics handle overhead
 
 **Solution:**
 
-1. **Reduce rendered violations per threshold:**
+1. **Monitor downsampling buffer overhead:**
    ```matlab
-   % Default: all violations are marked
-   fp.addThreshold(80, 'Direction', 'upper', 'ShowViolations', true);
-   
-   % Better: cull to screen resolution
-   fp.addThreshold(80, 'Direction', 'upper', 'ShowViolations', true, 'CullToPixels', true);
-   
-   % Or disable markers for non-critical thresholds:
-   fp.addThreshold(80, 'Direction', 'upper', 'ShowViolations', false);  % Just the line
+   % Buffers allocated once per line at render() time
+   % Size = 2 * DOWNSAMPLE_FACTOR * pixelWidth * 8 bytes
+   % = 2 * 2 * 1920 * 8 ≈ 61 KB per line
+   % For 100 lines ≈ 6 MB — negligible
    ```
 
-2. **Use MinMax downsampling for zoom performance:**
+2. **Check for data duplication:**
    ```matlab
-   fp = FastSense('DefaultDownsampleMethod', 'minmax');  % Faster zoom
-   fp.addLine(X, Y, 'DownsampleMethod', 'minmax');
+   whos  % List all variables and sizes
+   % Look for multiple copies of x, y arrays
    ```
 
-3. **Pause live mode during zoom:**
+3. **Verify graphics handle efficiency:**
    ```matlab
-   % In your app, before user zooms:
-   fp.stopLive();
-   % User zooms/pans interactively...
-   pause(5);
-   fp.startLive();  % Resume polling after interaction
+   % Each line gets ONE graphics object (reused on zoom)
+   numel(fp.Lines(1).hLine)  % Should be 1 handle, not multiple
    ```
 
-4. **Measure zoom latency:**
+4. **Reduce color palette overhead:**
    ```matlab
-   % Enable frame rate display:
-   toolbar = FastSenseToolbar(fp);
-   % (Shows FPS during zoom in toolbar)
+   % Themes cache color orders; each plot gets LineColorOrder copy
+   % Not a memory issue (<100 KB per figure)
    ```
 
 ---
 
-### Downsampling Issues
+### Startup Slow After install.m
 
 **Symptom:**
-- Visual artifacts when zoomed out (missed peaks/spikes)
-- Downsampling seems to skip important features
-- LTTB and MinMax produce very different results
+```
+First FastSense() call takes 3+ seconds.
+Subsequent calls fast.
+```
 
 **Likely Causes:**
-- `DownsampleFactor` set too aggressively (forcing extreme reduction)
-- Pyramid level selection wrong (using coarse level instead of fine level)
-- LTTB parameters not tuned for signal characteristics
+- JIT compilation of large class files
+- MEX initialization on first call
+- Theme/graphics setup one-time cost
 
 **Solution:**
 
-1. **Understand downsampling trade-offs:**
-   ```
-   MinMax:  Preserves extrema (peaks, valleys) — best for finding spikes
-   LTTB:    Preserves overall shape — best for trend visualization
+This is expected on first MATLAB session run. Subsequent calls within same session are instant:
+```matlab
+tic; fp1 = FastSense(); toc;  % ~3 seconds first time
+tic; fp2 = FastSense(); toc;  % ~0.1 seconds
+```
+
+No action needed — MATLAB JIT caches are persistent within session.
+
+---
+
+## Data & Plotting Issues
+
+### NaN Gaps Not Rendering Correctly
+
+**Symptom:**
+```
+NaN values in data shown as connected lines or markers,
+not as visual gaps.
+```
+
+**Likely Causes:**
+- Data not properly segmented on NaN boundaries
+- Downsampling doesn't preserve NaN segment structure
+
+**Solution:**
+
+1. **Verify NaN in input:**
+   ```matlab
+   % Find NaN regions
+   nanIdx = isnan(y);
+   nanRuns = diff([0 nanIdx 0]);  % Detect 0→1 and 1→0 transitions
+   fprintf('NaN regions: %d\n', sum(nanRuns == 1));
    ```
 
-2. **Check downsampling ratio:**
+2. **NaN handling is automatic:**
    ```matlab
-   % View the current downsampling applied:
+   % minmax_downsample.m explicitly handles NaN gaps
+   % It splits on NaN, downsamples each segment, rejoin with NaN separators
+   % No user action needed
+   ```
+
+3. **Check rendering:**
+   ```matlab
    fp = FastSense();
-   fp.addLine(X, Y);
+   x = [1 2 3 NaN NaN 6 7 8];
+   y = [1 2 3 NaN NaN 6 7 8];
+   fp.addLine(x, y);
    fp.render();
-   
-   % In zoom callback or after render:
-   fprintf('Downsampled to %d points (ratio: %.2f)\n', ...
-       numel(fp.Lines(1).PlotX), numel(X) / numel(fp.Lines(1).PlotX));
+   % Should show two disconnected line segments
    ```
 
-3. **Adjust downsampling aggressiveness:**
+4. **If still showing gap as line:**
+   - Graphics object may need refresh
    ```matlab
-   % More aggressive (fewer points retained):
-   fp.DownsampleFactor = 4;  % Keep ~numel(X)/4 points
-   
-   % Less aggressive (more points, higher quality):
-   fp.DownsampleFactor = 0.5;  % Keep ~2*numel(X) points (no downsampling if already small)
-   ```
-
-4. **Compare side-by-side:**
-   ```matlab
-   % benchmarks/example_lttb_vs_minmax.m does this:
-   % Shows 50M-point sinusoid with both methods
-   run('examples/example_lttb_vs_minmax.m')
-   ```
-
-5. **Verify pyramid cache:**
-   ```matlab
-   % Check if MultiResolutionPyramid is being used:
-   if isprop(fp.Lines(1), 'PyramidX') && ~isempty(fp.Lines(1).PyramidX)
-       fprintf('Pyramid cache active (%d levels)\n', numel(fp.Lines(1).PyramidX));
-   end
+   ax = fp.hAxes;
+   ax.XLim = ax.XLim;  % Trigger update
    ```
 
 ---
-
-## Visualization Problems
 
 ### Thresholds Not Showing
 
 **Symptom:**
-- `addThreshold()` or `addSensor()` called, but no lines/markers visible
-- Threshold resolution appears to have no effect
-
-**Likely Causes:**
-- Thresholds added but `render()` not called yet
-- Threshold value outside current axis range
-- `ShowViolations` disabled for all thresholds
-
-**Solution:**
-
-1. **Call render() after adding thresholds:**
-   ```matlab
-   fp = FastSense();
-   fp.addLine(X, Y);
-   fp.addThreshold(80, 'Direction', 'upper', 'Label', 'High Alarm');
-   fp.render();  % Must call this!
-   ```
-
-2. **Check threshold visibility:**
-   ```matlab
-   % Query thresholds after render:
-   thresholds = fp.Thresholds;  % struct array
-   fprintf('Thresholds: %d\n', numel(thresholds));
-   for i = 1:numel(thresholds)
-       fprintf('  %s: value=%.2f, show_violations=%d\n', ...
-           thresholds(i).Label, thresholds(i).Value, thresholds(i).ShowViolations);
-   end
-   ```
-
-3. **Verify axis limits include threshold:**
-   ```matlab
-   ax = gca;
-   ylim_current = get(ax, 'YLim');
-   fprintf('Axis Y range: [%.2f, %.2f]\n', ylim_current(1), ylim_current(2));
-   
-   % If threshold is outside range:
-   set(ax, 'YLim', [min(ylim_current(1), 80-10), max(ylim_current(2), 80+10)]);
-   ```
-
-4. **Toggle violations visibility:**
-   ```matlab
-   % If no markers are showing:
-   fp.setViolationsVisible(true);
-   
-   % Or explicitly on each threshold:
-   fp.Thresholds(1).ShowViolations = true;
-   fp.updateViolations();  % Re-render markers
-   ```
-
-5. **For Sensor-based thresholds:**
-   ```matlab
-   sensor = Sensor('Key', 'my_sensor');
-   sensor.X = X;
-   sensor.Y = Y;
-   sensor.addThresholdRule(struct('mode', 1), 80, 'Direction', 'upper', 'Label', 'Alarm');
-   % Resolve BEFORE plotting:
-   [thresholds, violations] = sensor.resolve();
-   
-   fp = FastSense();
-   fp.addSensor(sensor);  % Sensor data + resolved thresholds
-   fp.render();
-   ```
-
----
-
-### Axes Labels Wrong
-
-**Symptom:**
-- X-axis shows numbers instead of dates
-- Y-axis label missing or wrong
-- Tick formatting doesn't match data
-
-**Likely Causes:**
-- `XType` not set (or auto-detection failed)
-- Axis labels not configured
-- Datetime conversion error
-
-**Solution:**
-
-1. **Explicitly set XType for datetime data:**
-   ```matlab
-   x = datenum('2024-01-01'):1:datenum('2024-01-02');  % 86400 points
-   y = sin((x - x(1)) * 2*pi/100) + randn(size(x))*0.1;
-   
-   fp = FastSense();
-   fp.addLine(x, y, 'XType', 'datenum');  % Explicit
-   fp.render();
-   ```
-
-2. **For MATLAB datetime objects (auto-conversion):**
-   ```matlab
-   t = datetime(2024, 1, 1):hours(1):datetime(2024, 1, 2);
-   y = sin((1:numel(t))*2*pi/100) + randn(size(t))*0.1;
-   
-   x = datenum(t);  % Convert to datenum explicitly
-   fp = FastSense();
-   fp.addLine(x, y, 'XType', 'datenum');
-   fp.render();
-   ```
-
-3. **Set Y-axis label from sensor:**
-   ```matlab
-   sensor = Sensor('Key', 'temperature');
-   sensor.Units = '°C';
-   sensor.X = X;
-   sensor.Y = Y;
-   
-   fp = FastSense();
-   fp.addSensor(sensor);
-   fp.render();
-   % Y label automatically set to sensor.Units
-   ```
-
-4. **Manual axis label configuration:**
-   ```matlab
-   fp = FastSense();
-   fp.addLine(X, Y);
-   fp.render();
-   
-   ax = gca;
-   set(ax, 'XLabel', text('String', 'Time (UTC)'));
-   set(ax, 'YLabel', text('String', 'Temperature (K)'));
-   ```
-
-5. **Check datetime tick formatter:**
-   ```matlab
-   % If datetime ticks look wrong on zoom:
-   if isprop(fp, 'XType') && strcmp(fp.XType, 'datenum')
-       % Formatter should auto-adjust on zoom
-       % Verify it's installed:
-       ax = gca;
-       xtickformat = get(ax, 'XTickLabelMode');
-       fprintf('XTickLabelMode: %s\n', xtickformat);
-   end
-   ```
-
----
-
-### Colors/Themes Not Applied
-
-**Symptom:**
-- Custom theme colors not appearing
-- Background color not changing
-- Line colors still default despite theme
-
-**Likely Causes:**
-- Theme not passed to constructor or applied after render
-- Per-line color override taking precedence
-- Graphics handles invalidated on re-render
-
-**Solution:**
-
-1. **Pass theme to constructor:**
-   ```matlab
-   % Correct:
-   fp = FastSense('Theme', 'dark');
-   fp.addLine(X, Y);
-   fp.render();
-   
-   % Wrong (theme ignored if set after render):
-   fp = FastSense();
-   fp.addLine(X, Y);
-   fp.render();
-   fp.Theme = 'dark';  % Too late!
-   ```
-
-2. **Re-apply theme after render:**
-   ```matlab
-   fp.render();
-   fp.reapplyTheme('dark');  % Updates all graphics
-   ```
-
-3. **Check theme validity:**
-   ```matlab
-   themes = FastSenseDefaults().Themes;
-   fprintf('Available themes: %s\n', strjoin(fieldnames(themes), ', '));
-   
-   % Verify theme structure:
-   theme = FastSenseTheme('dark');
-   disp(theme)  % Show all fields
-   ```
-
-4. **Override per-line color (takes precedence):**
-   ```matlab
-   % Theme color is overridden:
-   fp.addLine(X, Y, 'Color', [1 0 0]);  % Red, ignores theme
-   
-   % To use theme color:
-   fp.addLine(X, Y);  % Use color from theme
-   ```
-
-5. **For dashboards, apply to all widgets:**
-   ```matlab
-   de = DashboardEngine('Name', 'Test', 'Theme', 'dark');
-   w1 = FastSenseWidget('Sensor', s1);
-   w2 = NumberWidget('Sensor', s2);
-   de.addWidget(w1);
-   de.addWidget(w2);
-   de.render();
-   % All widgets inherit 'dark' theme
-   ```
-
----
-
-## Data & Storage
-
-### File I/O Errors
-
-**Symptom:**
 ```
-Error reading file: File not found or permission denied.
-Error: Cannot open database file.
+addThreshold() called, but threshold lines don't appear after render().
 ```
 
 **Likely Causes:**
-- File path not found or typo
-- Insufficient read/write permissions
-- Database file locked (another process using it)
+- ShowViolations true but no violations exist in view
+- Threshold line color matches background
+- Axes limits exclude threshold value
 
 **Solution:**
 
-1. **Verify file existence:**
+1. **Verify threshold added:**
    ```matlab
-   filepath = 'data/sensor_data.mat';
-   if isfile(filepath)
-       fprintf('File found: %s\n', filepath);
+   disp(fp.Thresholds);  % Check struct array
+   % Should show Value, Direction, Color, etc.
+   ```
+
+2. **Check threshold is in view:**
+   ```matlab
+   ax = fp.hAxes;
+   thValue = 5.0;
+   if thValue < ax.YLim(1) || thValue > ax.YLim(2)
+       warning('Threshold %.2f outside Y view [%.2f, %.2f]', ...
+           thValue, ax.YLim(1), ax.YLim(2));
+       ax.YLim = [min(ax.YLim(1), thValue) max(ax.YLim(2), thValue)];
+   end
+   ```
+
+3. **Check threshold color vs background:**
+   ```matlab
+   ax = fp.hAxes;
+   fprintf('Axes color: [%.2f %.2f %.2f]\n', ax.Color(1), ax.Color(2), ax.Color(3));
+   fprintf('Threshold color: [%.2f %.2f %.2f]\n', fp.Thresholds(1).Color(1), ...);
+   % If similar, change threshold color
+   fp.Thresholds(1).Color = [1 0 0];  % Red
+   fp.render();  % Re-render with new color
+   ```
+
+4. **Check graphics object:**
+   ```matlab
+   % Threshold lines batched into single graphics object
+   hTh = fp.hThreshLines;
+   if isempty(hTh)
+       disp('No threshold graphics object. Call render() first.');
    else
-       fprintf('File NOT found: %s\n', filepath);
-       % Check current directory:
-       fprintf('Current dir: %s\n', pwd());
-       % List files:
-       dir('data/')
+       disp(['XData points: ' num2str(numel(hTh.XData))]);
+       disp(['YData points: ' num2str(numel(hTh.YData))]);
    end
-   ```
-
-2. **Use absolute paths:**
-   ```matlab
-   % Safer:
-   filepath = fullfile(pwd(), 'data', 'sensor_data.mat');
-   
-   % Or:
-   filepath = '/home/user/fastense/data/sensor_data.mat';
-   ```
-
-3. **Check file permissions:**
-   ```matlab
-   % MATLAB:
-   fileattrib(filepath)  % Show read/write permissions
-   
-   % Octave / Unix:
-   system(['ls -la ', filepath])
-   ```
-
-4. **For SQLite database locks:**
-   ```matlab
-   % Close any open connections first:
-   clear store  % Delete FastSenseDataStore instance
-   
-   % Then try to re-open:
-   store = FastSenseDataStore(filepath);
-   ```
-
-5. **For .mat files accessed by multiple processes:**
-   ```matlab
-   % Use file locking:
-   fid = fopen('data/sensor_data.mat', 'r');
-   if fid < 0
-       error('Cannot open file (locked or permission denied)');
-   end
-   % Read data...
-   fclose(fid);
    ```
 
 ---
 
-### Data Corruption
+### Violation Markers Missing on Zoom
 
 **Symptom:**
-- Values read from disk differ from original
-- SQLite returns `NaN` or zeros when data was non-zero
-- Threshold resolution produces wrong violations
+```
+Violation markers visible at full zoom-out,
+disappear when zooming into specific region.
+```
 
 **Likely Causes:**
-- BLOB serialization/deserialization mismatch
-- Endianness issue (big-endian vs little-endian)
-- Incomplete writes to SQLite
+- Violation downsampling (pixel density culling) removes markers outside view
+- Marker computation only runs for visible data range
+- Binary search excludes boundary violations
 
 **Solution:**
 
-1. **Verify data integrity after write:**
+This is intentional — violation markers are downsampled to 1 per pixel for visual clarity:
+
+```matlab
+% To see all violations (may be cluttered):
+fp = FastSense();
+fp.addLine(x, y);
+fp.addThreshold(thVal, 'Direction', 'upper', 'ShowViolations', true, ...
+    'DownsampleViolations', false);  % Not a real parameter, but intent
+```
+
+Workaround: manually adjust `violation_cull` behavior in private function if needed:
+```matlab
+% Edit FastSense/private/downsample_violations.m
+% Reduce pixelWidth to allow more markers per screen
+```
+
+---
+
+### Datetime X-axis Labels Not Formatting
+
+**Symptom:**
+```
+X-axis shows numeric values (733790.5) instead of dates (Jan 15 10:00).
+```
+
+**Likely Causes:**
+- XType not set to 'datenum'
+- Tick formatter not installed
+- datenum input not recognized
+
+**Solution:**
+
+1. **Explicitly set XType:**
    ```matlab
-   % Original:
-   original_X = 1:1000;
-   original_Y = sin(original_X/100);
+   fp = FastSense();
+   fp.addLine(x, y, 'XType', 'datenum');  % x contains datenum values
+   fp.render();
+   ```
+
+2. **Auto-convert datetime:**
+   ```matlab
+   % MATLAB datetime auto-converts
+   x_datetime = datetime('2024-01-01') + hours(0:1e6);
+   fp.addLine(x_datetime, y);  % Automatically sets XType='datenum'
+   ```
+
+3. **Verify datenum format:**
+   ```matlab
+   x_sample = x(1);
+   fprintf('First X value: %.6f\n', x_sample);
+   % Should be ~733790 (days since Jan 1, 0000), not seconds or other unit
    
-   % Write to disk:
-   store = FastSenseDataStore('test.fpdb');
-   store.addData(original_X, original_Y);
-   
-   % Read back:
-   [read_X, read_Y] = store.getDataInRange(1, 1000);
-   
-   % Compare:
-   assert(isequal(original_X, read_X), 'X mismatch!');
-   assert(allclose(original_Y, read_Y, 1e-14), 'Y mismatch!');
-   
-   function result = allclose(a, b, tol)
-       result = max(abs(a - b)) < tol;
+   % Convert to readable date
+   datestr(x_sample, 'yyyy-mm-dd HH:MM:SS')
+   ```
+
+4. **Check tick formatter:**
+   ```matlab
+   ax = fp.hAxes;
+   % XTickLabelInterpreter should be 'none' or 'tex'
+   % XTickLabel should show formatted dates
+   disp(ax.XTickLabel);
+   ```
+
+---
+
+## Integration Issues
+
+### Dashboard Widgets Not Updating
+
+**Symptom:**
+```
+DashboardEngine widget created, but data not showing or not refreshing.
+```
+
+**Likely Causes:**
+- Sensor not properly bound to widget
+- Widget refresh() not called
+- Live mode not started
+
+**Solution:**
+
+1. **Verify Sensor has data:**
+   ```matlab
+   sensor = SensorRegistry.get('pressure');
+   if isempty(sensor.X) || isempty(sensor.Y)
+       error('Sensor has no data. Call sensor.loadData() first.');
    end
    ```
 
-2. **Check BLOB encoding (mksqlite):**
+2. **Check widget binding:**
    ```matlab
-   % Test round-trip:
-   data = rand(1, 100);
-   % Store and retrieve:
-   % (mksqlite internally handles endianness)
-   
-   % If reading from SQLite directly, check BLOB header:
-   % Header format: [magic(4)] [class_id(1)] [ndim(1)] [dims(4*ndim)]
+   widget = dashboard.addWidget('number', 1, 1, 6, 1, 'Sensor', sensor);
+   % Verify sensor property set
+   disp(widget.SensorObj);
    ```
 
-3. **Enable SQLite integrity checks:**
+3. **Manually refresh widget:**
    ```matlab
-   % After writing:
-   db = sqlite3.open('test.fpdb');
-   result = db.execute('PRAGMA integrity_check');
-   if strcmp(result{1}, 'ok')
-       fprintf('Database integrity verified\n');
+   widget.refresh();  % Force data update
+   % Then check display
+   ```
+
+4. **Enable live mode:**
+   ```matlab
+   dashboard.setLiveMode(true);
+   % Widgets refresh every 5 seconds (configurable)
+   dashboard.setLiveInterval(2);  % 2 seconds instead
+   ```
+
+5. **Check widget render status:**
+   ```matlab
+   if ~isempty(widget.hPanel)
+       disp('Widget rendered');
    else
-       fprintf('Database corruption detected: %s\n', result{1});
+       dashboard.render();  % Ensure dashboard rendered first
    end
-   ```
-
-4. **Force full re-write if corruption suspected:**
-   ```matlab
-   % Delete corrupted file:
-   delete('test.fpdb');
-   delete('test.fpdb-shm');
-   delete('test.fpdb-wal');
-   
-   % Re-create:
-   store = FastSenseDataStore('test.fpdb');
-   store.addData(X, Y);
    ```
 
 ---
 
-### SQLite Issues
+### Event Detection Returns No Events
 
 **Symptom:**
 ```
-Error: unable to open database file
-Error: database table is locked
-Error: attempt to write a readonly database
+EventDetector.detect() returns empty array despite clear violations.
 ```
 
 **Likely Causes:**
-- Multiple processes accessing same database
-- File system read-only (mounted read-only, insufficient permissions)
-- SQLite journal/WAL files not cleaned up
-- Disk full
+- Threshold never exceeded (direction mismatch)
+- MinDuration filtering removing short events
+- Violation data not passed to detector
 
 **Solution:**
 
-1. **Enable Write-Ahead Logging (WAL) for concurrency:**
+1. **Verify threshold and direction:**
    ```matlab
-   store = FastSenseDataStore('my_data.fpdb');
-   store.enableWAL(true);  % Allows concurrent reads during writes
-   ```
-
-2. **Check database write-ability:**
-   ```matlab
-   filepath = 'my_data.fpdb';
-   if ~isfile(filepath)
-       % Create empty test database:
-       store = FastSenseDataStore(filepath);
-       clear store;
-   end
+   % Check: are there points where data violates threshold?
+   thVal = 5.0;
+   violations_upper = y > thVal;
+   violations_lower = y < thVal;
    
-   % Check if writable:
-   fid = fopen(filepath, 'a');
-   if fid < 0
-       error('Database file not writable (permissions or read-only filesystem)');
-   end
-   fclose(fid);
+   fprintf('Upper violations: %d\n', sum(violations_upper));
+   fprintf('Lower violations: %d\n', sum(violations_lower));
    ```
 
-3. **Clean up WAL files if they accumulate:**
+2. **Check detector configuration:**
    ```matlab
-   % After all writes are done:
-   filepath = 'my_data.fp
+   det = EventDetector('MinDuration', 0.5);  % Debounce 0.5 seconds
+   % If violations very brief, MinDuration filters them
+   
+   det = EventDetector('MinDuration', 0);  % Disable debounce for testing
+   events = det.detect(t, y, thVal, 'upper', 'Test', 'TestSensor');
+   disp(events);
+   ```
+
+3. **Verify Sensor.resolve() output:**
+   ```matlab
+   sensor.resolve();
+   % Check ResolvedViolations field
+   disp(sensor.ResolvedViolations);
+   if isempty(sensor.ResolvedViolations)
+       warning('Sensor has no resolved violations.');
+   end
+   ```
+
+4. **Use detectEventsFromSensor() helper:**
+   ```matlab
+   % Simpler wrapper
+   events = detectEventsFromSensor(sensor);
+   disp(events);
+   ```
+
+---
+
+### Sensor ThresholdRule Not Activating
+
+**Symptom:**
+```
+StateChannel set up, ThresholdRule added with condition,
+but violations not computed in expected state.
+```
+
+**Likely Causes:**
+- Condition struct field names don't match StateChannel key names
+- State value type mismatch (numeric vs string)
+- resolve() not called after adding rules
+
+**Solution:**
+
+1. **Verify StateChannel key names:**
+   ```matlab
+   sensor = Sensor('temp');
+   sc = StateChannel('machine_state');  % Key = 'machine_state'
+   sc.X = [0 30 60];
+   sc.Y = [0 1 2];
+   sensor.addStateChannel(sc);
+   
+   % Rule condition must match key
+   rule_condition = struct('machine_state', 1);  % Key MUST be 'machine_state'
+   sensor.addThresholdRule(rule_condition, 50, 'Direction', 'upper');
+   ```
+
+2. **Check state value types:**
+   ```matlab
+   % Numeric state
+   sc_num = StateChannel('mode');
+   sc_num.X = [0 10 20];
+   sc_num.Y = [0 1 2];  % Numeric values
+   
+   % String state
+   sc_str = StateChannel('region');
+   sc_str.X = [0 10 20];
+   sc_str.Y = {'A', 'B', 'C'};  % Cell array of strings
+   ```
+
+3. **Call resolve() after setup:**
+   ```matlab
+   sensor.addStateChannel(sc);
+   sensor.addThresholdRule(struct('machine_state', 1), thVal, 'Direction', 'upper');
+   sensor.resolve();  % MUST call resolve() to compute violations
+   ```
+
+4. **Inspect ResolvedThresholds:**
+   ```matlab
+   disp(sensor.ResolvedThresholds);
+   % For each threshold, check X_active (when rule is active)
+   % Should have non-empty values only where condition matches
+   ```
+
+---
+
+## Enabling Debug Logging
+
+### FastSense Internal State
+
+```matlab
+% Add debugging to FastSense class
+fp = FastSense();
+fp.addLine(x, y);
+
+% Inspect internal state before render
+disp('=== Lines ===');
+disp(fp.Lines);
+
+disp('=== Thresholds ===');
+disp(fp.Thresholds);
+
+% Render with verbose output
+fprintf('Rendering...\n');
+fp.render();
+
+disp('=== Rendered Handles ===');
+fprintf('Figure: %s\n', mat2str(fp.hFigure));
+fprintf('Axes: %s\n', mat2str(fp.hAxes));
+fprintf('Lines (count): %d\n', numel([fp.Lines.hLine]));
+```
+
+### Zoom/Pan Callback Tracing
+
+```matlab
+% Manually trace updateLines() on zoom
+ax = fp.hAxes;
+oldXLim = ax.XLim;
+
+fprintf('Old XLim: [%.4g, %.4g]\n', oldXLim(1), oldXLim(2));
+
+% Simulate zoom
+ax.XLim = [oldXLim(1) + 100, oldXLim(1) + 200];
+
+newXLim = ax.XLim;
+fprintf('New XLim: [%.4g, %.4g]\n', newXLim(1), newXLim(2));
+fprintf('Visible range: %.4g points\n', newXLim(2) - newXLim(1));
+
+% Check which downsampled data is displayed
+hLine = fp.Lines(1).hLine;
+fprintf('Line XData length: %d (downsampled)\n', numel(hLine.XData));
+fprintf('Line YData length: %d\n', numel(hLine.YData));
+```
+
+### Sensor State Resolution Logging
+
+```matlab
+% Trace Sensor.resolve() decision tree
+sensor = Sensor('test');
+sensor.X = 0:99;
+sensor.Y = randn(1, 100);
+
+sc = StateChannel('state');
+sc.X = [0 50];
+sc.Y = [0 1];
+sensor.addStateChannel(sc);
+
+% Rule 1: active in state 0
+sensor.addThresholdRule(struct('state', 0), 0.5, 'Direction', 'upper', 'Label', 'S0-HI');
+
+% Rule 2: active in state 1
+sensor.addThresholdRule(struct('state', 1), -0.5, 'Direction', 'lower', 'Label', 'S1-LO');
+
+fprintf('=== Before resolve ===\n');
+disp(sensor.ResolvedThresholds);
+
+sensor.resolve();
+
+fprintf('=== After resolve ===\n');
+disp(sensor.ResolvedThresholds);
+
+% Check which violations were found per rule
+for i = 1:numel(sensor.ResolvedThresholds)
+    th = sensor.ResolvedThresholds(i);
+    nViol = sum(~isnan(th.Y) & th.Violations);
+    fprintf('Rule %d (%s): %d violations\n', i, th.Label, nViol);
+end
+```
+
+### Event Detection Tracing
+
+```matlab
+% Verbose event detection
+det = EventDetector('MinDuration', 0.5);
+
+% Instrument with callback
+det.OnEventStart = @(event) fprintf(...
+    '[EVENT] %s | %s (%s) | peak=%.2f | dur=%.2f\n', ...
+    event.SensorName, event.ThresholdLabel, event.Direction, ...
+    event.PeakValue, event.Duration);
+
+events = det.detect(t, y, thVal, 'upper', 'MyThreshold', 'Sensor1');
+
+fprintf('Total events: %d\n', numel(events));
+for i = 1:numel(events)
+    e = events(i);
+    fprintf('Event %d: [%.2f, %.2f] → peak=%.4f\n', ...
+        i, e.StartTime, e.EndTime, e.PeakValue);
+end
+```
+
+---
+
+## Collecting Diagnostic Information for Bug Reports
+
+When reporting issues, include:
+
+### 1. Environment
+
+```matlab
+%% environment_diagnostics.m
+fprintf('=== MATLAB/Octave Version ===\n');
+fprintf('%s\n', version);
+
+fprintf('\n=== Computer Info ===\n');
+fprintf('Architecture: %s\n', computer('arch'));
+fprintf('Processor: %s\n', getenv('PROCESSOR_IDENTIFIER'));
+
+fprintf('\n=== Memory ===\n');
+m = memory;
+fprintf('Available: %.2f GB\n', m.MemAvailableAllArrays / 1e9);
+fprintf('Physical: %.2f GB\n', m.PhysicalMemory.Available / 1e9);
+
+fprintf('\n=== Installed Compilers ===\n');
+cc = mex.getCompilerConfigurations('C');
+for i = 1:numel(cc)
+    fprintf('%s: %s\n', cc(i).Name, cc(i).Location);
+end
+
+fprintf('\n=== FastPlot Paths ===\n');
+which FastSense
+which Sensor
+which DashboardEngine
+```
+
+### 2. Minimal Reproducible Example
+
+```matlab
+%% minimal_repro.m
+% Simplest code that triggers the issue
+fp = FastSense();
+x = linspace(0, 100, 1e7);
+y = sin(x) + 0.1*randn(size(x));
+fp.addLine(x, y);
+fp.addThreshold(0.8, 'Direction', 'upper');
+
+try
+    fp.render();
+catch ME
+    fprintf('ERROR: %s\n', ME.message);
+    fprintf('Stack:\n');
+    for i = 1:numel(ME.stack)
+        s = ME.stack(i);
+        fprintf('  %s (line %d)\n', s.name, s.line);
+    end
+end
+```
+
+### 3. Data Characteristics
+
+```matlab
+%% data_diagnostics.m
+fprintf('=== Data Info ===\n');
+fprintf('Length: %d points\n', numel(x));
+fprintf('X range: [%.4g, %.4g]\n', min(x), max(x));
+fprintf('X monotonic: %s\n', mat2str(all(diff(x) > 0)));
+fprintf('X NaN: %d\n', sum(isnan(x)));
+
+fprintf('Y range: [%.4g, %.4g]\n', min(y), max(y));
+fprintf('Y NaN: %d\n', sum(isnan(y)));
+fprintf('Y

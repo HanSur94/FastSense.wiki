@@ -1,1070 +1,817 @@
-# FastSense API Reference
+# API Reference — FastPlot
 
-## Overview
-
-FastSense is a high-performance MATLAB/Octave library for interactive time-series visualization of 1K–100M data points with dynamic downsampling, threshold detection, and optional SIMD acceleration. The system comprises five integrated libraries:
-
-1. **FastSense** — Core plotting with zoom/pan/downsampling
-2. **Dashboard** — Multi-widget grid-based dashboarding
-3. **SensorThreshold** — Sensor models with state-dependent thresholds
-4. **EventDetection** — Threshold violation detection and analysis
-5. **WebBridge** — TCP/HTTP integration with web frontends
-
----
+Complete public API documentation for all FastPlot libraries with signatures, parameters, return types, and usage examples.
 
 ```mermaid
 classDiagram
     class FastSense {
         +addLine(x, y, varargin)
         +addThreshold(value, varargin)
-        +addSensor(sensor, varargin)
         +addBand(yLow, yHigh, varargin)
         +addShaded(x, y1, y2, varargin)
         +addFill(x, y, varargin)
         +addMarker(x, y, varargin)
+        +addSensor(sensor, varargin)
         +render()
-        +updateData(lineIdx, x, y)
-        +setScale(axis, scaleType)
-        +setTheme(theme)
+        +updateData(lineIndex, x, y)
+        +setViolationsVisible(visible)
+        +setScale(axis, scale)
+        +LinkGroup string
+        +Theme struct
+        +StorageMode char
+        +MemoryLimit double
+        +ViewMode char
     }
-    class FastSenseGrid {
-        +tile(row, col)
-        +axes(row, col)
-        +setTileTheme(row, col, theme)
-        +setTileSpan(row, col, rowSpan, colSpan)
-        +render()
-    }
+
     class Sensor {
-        +addStateChannel(sc)
-        +addThresholdRule(condition, value, varargin)
+        +X double
+        +Y double
+        +Key char
+        +Name char
+        +Units char
+        +addStateChannel(stateChannel)
+        +addThresholdRule(condition, value, direction, label)
         +resolve()
-        +toDisk()
+        +getThresholdsAt(time)
+        +toDisk(varargin)
         +toMemory()
+        +isOnDisk() logical
+        +ResolvedThresholds struct
+        +ResolvedViolations struct
     }
+
     class StateChannel {
-        +valueAt(t)
+        +X double
+        +Y double
+        +KeyName char
+        +valueAt(times)
     }
+
     class ThresholdRule {
-        +matchesState(st)
+        +Value double
+        +Direction char
+        +Label char
+        +Color RGB
+        +LineStyle char
+        +matchesState(stateStruct) logical
     }
+
+    class FastSenseGrid {
+        +tile(n) FastSense
+        +axes(n) axes
+        +render()
+        +renderAll()
+        +setTileSpan(n, span)
+        +setTileTheme(n, theme)
+        +setTileTitle(n, title)
+        +setTileXLabel(n, label)
+        +setTileYLabel(n, label)
+    }
+
+    class FastSenseDock {
+        +addTab(name) FastSenseGrid
+        +removeTab(name)
+        +switchTab(name)
+        +renderAll()
+    }
+
     class DashboardEngine {
         +addWidget(type, varargin)
-        +removeWidget(idx)
+        +removeWidget(widgetId)
+        +setWidgetPosition(widgetId, position)
         +render()
-        +startLive()
-        +stopLive()
+        +setLive(enabled, interval)
         +save(filename)
+        +load(filename) DashboardEngine
+        +preview()
+        +Theme struct
+        +LiveInterval double
     }
+
     class DashboardWidget {
-        +render(parentPanel)
-        +refresh()
-        +toStruct()
-        +fromStruct(s)
+        #render()
+        #refresh()
+        #getType() char
+        #toStruct() struct
+        +Title char
+        +Description char
+        +Position int32
     }
+
+    class FastSenseWidget {
+        +addLine(x, y, varargin)
+        +addThreshold(value, varargin)
+        +updateData(x, y)
+        +SensorObj Sensor
+        +XData double
+        +YData double
+    }
+
+    class NumberWidget {
+        +value double
+        +units char
+        +trend char
+        +ValueFcn function_handle
+        +StaticValue double
+    }
+
+    class GaugeWidget {
+        +value double
+        +Range double
+        +Style char
+        +ShowNormalFit logical
+    }
+
     class EventDetector {
-        +detect(t, values, threshold, direction, label, sensor)
+        +detect(t, y, threshold, direction, label, sensor) Event
+        +MinDuration double
+        +OnEventStart function_handle
+        +MaxCallsPerEvent uint32
     }
+
+    class Event {
+        +StartTime double
+        +EndTime double
+        +Duration double
+        +SensorName char
+        +ThresholdLabel char
+        +ThresholdValue double
+        +Direction char
+        +PeakValue double
+        +NumPoints uint32
+        +MinValue double
+        +MaxValue double
+        +MeanValue double
+        +RmsValue double
+        +StdValue double
+    }
+
     class EventConfig {
-        +buildDetector()
-        +runDetection()
         +addSensor(sensor, t, y)
+        +setColor(label, rgb)
+        +runDetection() Event
+        +MinDuration double
+        +AutoOpenViewer logical
     }
+
     class EventViewer {
         +update(events)
+        +Events Event
     }
+
     class WebBridge {
-        +serve(port)
-        +registerAction(name, fn)
-        +notifyDataChanged(signalId)
+        +serve(port, varargin)
+        +registerAction(name, fcn)
+        +notify(dataChange)
+        +stop()
+        +DashboardEngine DashboardEngine
     }
 
-    FastSense --> FastSenseGrid
-    DashboardWidget <|-- FastSenseWidget
-    DashboardWidget <|-- NumberWidget
-    DashboardWidget <|-- GaugeWidget
-    DashboardEngine --> DashboardWidget
-    Sensor --> StateChannel
-    Sensor --> ThresholdRule
-    EventDetector --> Event
-    EventConfig --> EventDetector
-    EventConfig --> Sensor
-    EventViewer --> Event
-    WebBridge --> DashboardEngine
+    FastSense --> StateChannel: uses
+    FastSense --> ThresholdRule: uses
+    Sensor --> StateChannel: contains
+    Sensor --> ThresholdRule: contains
+    FastSenseGrid --> FastSense: manages
+    FastSenseDock --> FastSenseGrid: contains
+    DashboardEngine --> DashboardWidget: manages
+    FastSenseWidget --> FastSense: wraps
+    FastSenseWidget --> Sensor: binds
+    EventDetector --> Event: produces
+    EventConfig --> EventDetector: configures
+    EventViewer --> Event: displays
+    WebBridge --> DashboardEngine: exposes
 ```
 
 ---
 
-## FastSense Module
+## FastSense — Core Plotting
 
-Ultra-fast time-series plotter with automatic downsampling, threshold visualization, and interactive zoom/pan.
+### `FastSense` — Main Class
 
-### FastSense Class
+Ultra-fast time series visualization with dynamic downsampling, themes, and interactive zoom/pan.
 
-#### Constructor
-
-```matlab
-fs = FastSense(varargin)
-```
-
-| Parameter | Type | Default | Description |
-|---|---|---|---|
-| `'Theme'` | char or struct | `'default'` | Theme name or custom struct |
-| `'XScale'` | `'linear'` \| `'log'` | `'linear'` | X-axis scaling |
-| `'YScale'` | `'linear'` \| `'log'` | `'linear'` | Y-axis scaling |
-| `'DeferDraw'` | logical | `false` | Suppress `drawnow()` until `render()` |
-| `'DownsampleFactor'` | double | `2.0` | Target downsampling overhead |
-| `'DefaultDownsampleMethod'` | `'minmax'` \| `'lttb'` | `'minmax'` | Default algorithm |
-| `'StorageMode'` | `'auto'` \| `'memory'` \| `'disk'` | `'auto'` | Data storage backend |
-| `'MemoryLimit'` | double | `1e9` | Bytes before auto disk storage |
-
-**Usage:**
+**Constructor Signatures:**
 
 ```matlab
-% Basic plot
-fs = FastSense('Theme', 'dark');
-fs.addLine(x, y);
-fs.render();
-
-% Large dataset with disk storage
-fs = FastSense('StorageMode', 'disk');
-fs.addLine(x_50M, y_50M);
-fs.render();
+fp = FastSense()
+fp = FastSense('Parent', axes_handle)
+fp = FastSense('LinkGroup', 'group_id', 'Theme', 'dark')
+fp = FastSense('Parent', ax, 'StorageMode', 'disk', 'MemoryLimit', 1e9)
 ```
 
-#### Methods
+**Parameters:**
+- `Parent` (axes handle, optional) — Target axes; if empty, creates new figure/axes
+- `LinkGroup` (string, optional) — Identifier for synchronized zoom/pan with other FastSense instances in same group
+- `Theme` (string or struct, optional) — Theme preset ('default', 'dark', 'light', 'industrial', 'scientific', 'ocean') or custom theme struct
+- `StorageMode` (char, optional) — Data storage: 'memory' (default), 'disk' (SQLite), or 'auto' (switches at MemoryLimit)
+- `MemoryLimit` (double, optional) — Bytes threshold for auto disk-backing (default 500e6)
+- `XType` (char, optional) — 'numeric' (default) or 'datenum' for datetime X-axis formatting
+- `ViewMode` (char, optional) — 'preserve' (zoom center), 'follow' (auto-scroll), 'reset' (full range) for live updates
 
-##### addLine
+**Methods:**
+
+#### `addLine(x, y, varargin)` — Add time series line
+
+Adds a single data line to the plot. Data is not copied until `render()` (copy-on-write).
 
 ```matlab
-fs.addLine(x, y, varargin)
+fp.addLine(x, y)
+fp.addLine(x, y, 'DisplayName', 'Sensor1', 'Color', 'b', 'LineWidth', 1.5)
+fp.addLine(x, y, 'DownsampleMethod', 'lttb')
+fp.addLine(t, data, 'XType', 'datenum', 'ShowViolations', true)
 ```
 
-Add a data line to the plot.
+**Parameters:**
+- `x` (1×N or N×1 double) — Monotonically increasing time/X values; NaN not allowed in X
+- `y` (1×N or N×1 double) — Data values; NaN allowed (rendered as gaps)
+- `DisplayName` (string) — Legend label for this line
+- `Color` (RGB vector or char) — Line color, e.g., [0.2 0.4 0.8] or 'r'
+- `LineWidth` (double) — Line width in points (default 1)
+- `LineStyle` (char) — '-' (solid), '--' (dashed), ':' (dotted), '-.' (dash-dot)
+- `DownsampleMethod` (char) — 'minmax' (default) or 'lttb' (shape-preserving)
+- `XType` (char) — 'numeric' or 'datenum'; overrides FastSense default
+- `Marker` (char) — 'o', 's', '^', etc. for scatter overlay; '' for line only
 
-| Parameter | Type | Description |
-|---|---|---|
-| `x` | double 1×N | X-axis values (must be monotonically increasing) |
-| `y` | double 1×N | Y-axis values |
-| `'Color'` | RGB or char | Line color (auto-cycled if omitted) |
-| `'DisplayName'` | char | Legend label |
-| `'DownsampleMethod'` | `'minmax'` \| `'lttb'` | Override default algorithm |
+**Returns:** none
+
+**Examples:**
+```matlab
+% Basic usage
+fp = FastSense();
+fp.addLine(linspace(0, 100, 1e7), sin(linspace(0, 100, 1e7)));
+fp.render();
+
+% With datetime
+t_datenum = datenum(datetime(2024, 1, 1):hours(1):datetime(2024, 1, 31));
+fp.addLine(t_datenum, randn(size(t_datenum)), 'XType', 'datenum', 'DisplayName', 'Jan 2024');
+fp.render();
+
+% Multiple lines with distinct colors
+for i = 1:3
+    fp.addLine(x, y(:, i), 'DisplayName', sprintf('Ch%d', i), 'Color', colors(i, :));
+end
+```
 
 **Errors:**
-- Non-monotonic X values
-- Mismatched X/Y lengths
-- Invalid color specification
-
-**Example:**
-
-```matlab
-fs.addLine(time, temperature, 'Color', 'red', 'DisplayName', 'Sensor 1');
-fs.addLine(time, temperature2, 'DownsampleMethod', 'lttb');
-```
-
-##### addThreshold
-
-```matlab
-fs.addThreshold(value, varargin)  % scalar threshold
-fs.addThreshold(thX, thY, varargin)  % time-varying threshold
-```
-
-Add a horizontal or time-varying threshold line.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `value` | double | Threshold Y value (scalar) |
-| `thX, thY` | double 1×K | Step-function X/Y knots (time-varying) |
-| `'Direction'` | `'upper'` \| `'lower'` | Violation sense (default: `'upper'`) |
-| `'Label'` | char | Threshold label for violations |
-| `'Color'` | RGB or char | Line color |
-| `'LineStyle'` | char | `'-'` \| `'--'` \| `':'` \| `'-.'` |
-| `'ShowViolations'` | logical | Render violation markers (default: `true`) |
-
-**Errors:**
-- Added after `render()` called
-- Non-monotonic time-varying X values
-
-**Example:**
-
-```matlab
-fs.addThreshold(100, 'Direction', 'upper', 'Label', 'Warning');
-fs.addThreshold(120, 'Direction', 'upper', 'Label', 'Alarm', 'Color', 'red');
-% Time-varying threshold based on operating mode
-fs.addThreshold(t_mode_change, threshold_values, 'Label', 'Mode-dependent limit');
-```
-
-##### addSensor
-
-```matlab
-fs.addSensor(sensor, varargin)
-```
-
-Add a Sensor object with automatic threshold resolution and violation rendering.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `sensor` | Sensor | Sensor object with resolved thresholds |
-| `'ShowThresholds'` | logical | Render threshold lines (default: `true`) |
-| `'ShowViolations'` | logical | Render violation markers (default: `true`) |
-
-**Example:**
-
-```matlab
-sensor = Sensor('Key', 'temp', 'X', t, 'Y', T);
-sensor.addThresholdRule(struct('mode', 1), 80, 'Direction', 'upper');
-sensor.resolve();
-fs.addSensor(sensor, 'ShowThresholds', true);
-```
-
-##### addBand
-
-```matlab
-fs.addBand(yLow, yHigh, varargin)
-```
-
-Add a filled Y-axis band (e.g., confidence interval, alarm zone).
-
-| Parameter | Type | Description |
-|---|---|---|
-| `yLow` | double 1×N | Lower band boundary |
-| `yHigh` | double 1×N | Upper band boundary |
-| `'Color'` | RGB or char | Fill color |
-| `'FaceAlpha'` | double | Opacity 0–1 (default: `0.2`) |
-| `'Label'` | char | Legend label |
-
-**Errors:**
-- Added after `render()` called
-- Mismatched lengths between `yLow` and `yHigh`
-
-**Example:**
-
-```matlab
-fs.addBand(T_min, T_max, 'Color', 'yellow', 'FaceAlpha', 0.3, 'Label', '95% CI');
-```
-
-##### addShaded / addFill
-
-```matlab
-fs.addShaded(x, y1, y2, varargin)
-fs.addFill(x, y, varargin)  % convenience: y2 = 0
-```
-
-Add filled region between two curves or under a curve.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `x` | double 1×N | X coordinates |
-| `y1, y2` | double 1×N | Y boundaries |
-| `'Color'` | RGB or char | Fill color |
-| `'FaceAlpha'` | double | Opacity (default: `0.3`) |
-| `'Label'` | char | Legend label |
-
-**Example:**
-
-```matlab
-fs.addShaded(time, signal - std_dev, signal + std_dev, 'Color', 'blue');
-fs.addFill(time, power_output, 'Color', 'green', 'FaceAlpha', 0.5);
-```
-
-##### addMarker
-
-```matlab
-fs.addMarker(x, y, varargin)
-```
-
-Add point markers at specific locations.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `x` | double 1×M | X coordinates |
-| `y` | double 1×M | Y coordinates |
-| `'Marker'` | char | Marker style: `'o'` \| `'s'` \| `'^'` \| `'v'` (default: `'o'`) |
-| `'Color'` | RGB or char | Marker color |
-| `'Size'` | double | Marker size (default: `8`) |
-| `'Label'` | char | Legend label |
-
-**Example:**
-
-```matlab
-fs.addMarker(anomaly_times, anomaly_values, 'Marker', 's', 'Color', 'red', 'Label', 'Anomalies');
-```
-
-##### render
-
-```matlab
-fs.render(varargin)
-```
-
-Create figure, axes, and render all data with downsampling.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `'Figure'` | figure handle | Use existing figure (default: new figure) |
-| `'Axes'` | axes handle | Use existing axes (default: new axes) |
-
-**Errors:**
-- `render()` called twice on same instance
-
-**Example:**
-
-```matlab
-fs.render();  % creates new figure
-% OR
-fig = figure('Name', 'Dashboard');
-fs.render('Figure', fig);
-```
-
-##### updateData
-
-```matlab
-fs.updateData(lineIdx, x, y)
-```
-
-Replace data for a specific line in-place (preserves zoom/pan state).
-
-| Parameters | Type | Description |
-|---|---|---|
-| `lineIdx` | double | Line index (from `addLine` order) |
-| `x` | double 1×N | New X values |
-| `y` | double 1×N | New Y values |
-
-**Example:**
-
-```matlab
-fs.updateData(1, t_new, T_new);  % update first line with new data
-fs.updateData(2, [], T_updated);  % update Y only, keep X
-```
-
-##### setScale
-
-```matlab
-fs.setScale(axis, scaleType)
-```
-
-Change axis scaling (linear ↔ log).
-
-| Parameter | Type | Values |
-|---|---|---|
-| `axis` | char | `'x'` \| `'y'` |
-| `scaleType` | char | `'linear'` \| `'log'` |
-
-**Example:**
-
-```matlab
-fs.setScale('y', 'log');  % logarithmic Y-axis
-```
-
-##### setTheme
-
-```matlab
-fs.setTheme(theme)
-```
-
-Apply or change theme.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `theme` | char or struct | Theme name or struct |
-
-**Built-in presets:** `'default'`, `'dark'`, `'light'`, `'industrial'`, `'scientific'`, `'ocean'`
-
-**Example:**
-
-```matlab
-fs.setTheme('dark');
-fs.setTheme(struct('Background', [0.1 0.1 0.1], 'GridColor', [0.3 0.3 0.3]));
-```
-
-### FastSenseGrid Class
-
-Tiled dashboard layout combining multiple FastSense plots or raw MATLAB axes.
-
-#### Constructor
-
-```matlab
-grid = FastSenseGrid(rows, cols, varargin)
-```
-
-| Parameter | Type | Default | Description |
-|---|---|---|---|
-| `rows`, `cols` | double | — | Grid dimensions |
-| `'Theme'` | char or struct | `'default'` | Dashboard theme |
-| `'Spacing'` | double | `0.02` | Gap between tiles (normalized) |
-| `'ShowMetadata'` | logical | `false` | Display metadata on tiles |
-
-#### Methods
-
-##### tile
-
-```matlab
-fs = grid.tile(row, col)
-```
-
-Get or create a FastSense instance at grid position.
-
-**Returns:** FastSense object (lazy-created)
-
-**Example:**
-
-```matlab
-grid = FastSenseGrid(2, 2, 'Theme', 'dark');
-fs_top_left = grid.tile(1, 1);
-fs_top_left.addLine(x1, y1);
-fs_bottom_right = grid.tile(2, 2);
-fs_bottom_right.addLine(x2, y2);
-grid.render();
-```
-
-##### axes
-
-```matlab
-ax = grid.axes(row, col)
-```
-
-Get raw MATLAB axes for custom plotting.
-
-**Returns:** axes handle
-
-**Example:**
-
-```matlab
-ax = grid.axes(1, 2);
-bar(ax, categories, values);
-```
-
-##### setTileTheme
-
-```matlab
-grid.setTileTheme(row, col, theme)
-```
-
-Override global theme for a specific tile.
-
-**Example:**
-
-```matlab
-grid.setTileTheme(1, 1, 'light');  % light theme for top-left
-```
-
-##### render
-
-```matlab
-grid.render()
-```
-
-Render all tiles into a single figure.
+- Non-monotonic X (not strictly increasing) → error
+- Length mismatch between X and Y → error
+- NaN values in X → error
+- Data added after `render()` → error (call `updateData()` instead)
 
 ---
 
-## SensorThreshold Module
+#### `addThreshold(value, varargin)` — Add horizontal threshold line
 
-Time-series sensor models with state-dependent threshold rules.
-
-### Sensor Class
-
-Bundles time-series data with discrete states and threshold rules for condition-based alerting.
-
-#### Constructor
+Adds a constant or time-varying threshold line with optional violation markers.
 
 ```matlab
-s = Sensor(varargin)
+fp.addThreshold(4.5, 'Direction', 'upper', 'Label', 'High Alarm')
+fp.addThreshold([2 4], 'Direction', 'lower', 'Color', [0.8 0.2 0.2], 'ShowViolations', true)
+fp.addThreshold(thX, thY, 'Direction', 'upper')  % time-varying
 ```
 
-| Parameter | Type | Description |
-|---|---|---|
-| `'Key'` | char | Unique identifier |
-| `'Name'` | char | Display name |
-| `'Units'` | char | Y-axis units (default: `''`) |
-| `'X'` | double 1×N | Time vector |
-| `'Y'` | double 1×N | Data values |
-| `'ID'` | double | Numeric ID |
-| `'Source'` | char | Data source info |
+**Parameters:**
+- **Scalar threshold:** `value` (double) — constant threshold level
+- **Time-varying:** `value` (1×K double X knots), `varargin` contains 'Y' with 1×K double Y knots for step-function representation
+- `Direction` (char) — 'upper' (violation if Y > threshold) or 'lower' (violation if Y < threshold)
+- `ShowViolations` (logical, default true) — Render scatter markers at crossing points
+- `Label` (string) — Threshold name for legend and event detection (e.g., 'warning', 'critical')
+- `Color` (RGB or char) — Line color; default inherited from theme
+- `LineStyle` (char) — '-', '--', ':', '-.' (default '-')
+- `LineWidth` (double) — Threshold line width; default from theme
 
-**Example:**
+**Returns:** none
 
+**Examples:**
 ```matlab
-s = Sensor('Key', 'temp_01', 'Name', 'Reactor Temp', 'Units', '°C', ...
-           'X', time_array, 'Y', temperature_array);
+% Simple upper alarm
+fp.addThreshold(100, 'Direction', 'upper', 'Label', 'Over 100', 'Color', 'r');
+
+% Lower alarm with custom styling
+fp.addThreshold(10, 'Direction', 'lower', 'Label', 'Below 10', ...
+    'Color', [1 0.5 0.5], 'LineStyle', '--', 'ShowViolations', false);
+
+% Time-varying threshold (ramp from 50 to 80)
+thX = [0 50 100];
+thY = [50 65 80];
+fp.addThreshold(thX, 'Y', thY, 'Direction', 'upper', 'Label', 'Dynamic Limit');
 ```
 
-#### Methods
+**Errors:**
+- Invalid Direction (not 'upper' or 'lower') → error
+- Time-varying requires monotonic X knots → error
+- Threshold added after `render()` → error
 
-##### addStateChannel
+---
+
+#### `addBand(yLow, yHigh, varargin)` — Add horizontal band fill
+
+Shades a horizontal region (constant Y bounds, spans full X range) to highlight operating ranges or alarm zones.
 
 ```matlab
-s.addStateChannel(stateChannel)
+fp.addBand(80, 100, 'FaceColor', [1 0.9 0.9], 'FaceAlpha', 0.2, 'Label', 'Alarm Zone')
+fp.addBand(20, 40)  % Default styling from theme
 ```
 
-Attach a discrete state signal for conditioning thresholds.
+**Parameters:**
+- `yLow` (double) — Bottom of band
+- `yHigh` (double) — Top of band
+- `FaceColor` (RGB or char) — Fill color; default theme-dependent
+- `FaceAlpha` (double, 0–1) — Transparency; default 0.1
+- `EdgeColor` (char or RGB) — Border color; 'none' for no border
+- `Label` (string) — Legend entry
 
-| Parameter | Type | Description |
-|---|---|---|
-| `stateChannel` | StateChannel | State variable (e.g., machine mode) |
+**Returns:** none
 
-**Example:**
+**Examples:**
+```matlab
+% Alarm zone (red background)
+fp.addBand(90, 110, 'FaceColor', [1 0 0], 'FaceAlpha', 0.1, 'Label', 'Alarm');
+
+% Safe operating window (green background)
+fp.addBand(50, 70, 'FaceColor', [0 1 0], 'FaceAlpha', 0.05, 'Label', 'Safe');
+```
+
+---
+
+#### `addShaded(x, y1, y2, varargin)` — Add shaded region between curves
+
+Fills area between two curves, resampled on zoom/pan for visual clarity.
 
 ```matlab
-% Create state channel: machine mode (1=idle, 2=running, 3=fault)
-sc = StateChannel('X', t_transitions, 'Y', [1 2 1], 'KeyName', 'mode');
+fp.addShaded(x, y_upper, y_lower, 'FaceColor', [0 0.5 1], 'FaceAlpha', 0.2, 'Label', '±1σ')
+fp.addShaded(x, y_center + std_dev, y_center - std_dev)
+```
+
+**Parameters:**
+- `x` (1×N double) — X coordinates (monotonically increasing)
+- `y1` (1×N double) — Upper or lower curve
+- `y2` (1×N double) — Lower or upper curve (order irrelevant)
+- `FaceColor` (RGB or char) — Fill color
+- `FaceAlpha` (double) — Transparency (default 0.15)
+- `EdgeColor` (char) — Border; 'none' (default) or RGB
+- `Label` (string) — Legend entry
+
+**Returns:** none
+
+**Examples:**
+```matlab
+% Confidence interval shading
+mean_signal = sin(x);
+std_dev = 0.1;
+fp.addShaded(x, mean_signal + std_dev, mean_signal - std_dev, ...
+    'FaceColor', [0.5 0.7 1], 'FaceAlpha', 0.2, 'Label', '±1 SD');
+```
+
+---
+
+#### `addFill(x, y, varargin)` — Add area fill to baseline
+
+Fills area under/over a curve from a specified baseline (default Y=0).
+
+```matlab
+fp.addFill(x, y, 'BaselineValue', 0, 'FaceColor', 'cyan', 'FaceAlpha', 0.15)
+fp.addFill(x, y)  % Baseline=0 by default
+```
+
+**Parameters:**
+- `x` (1×N double) — X coordinates
+- `y` (1×N double) — Y values
+- `BaselineValue` (double) — Y value to fill to (default 0)
+- `FaceColor` (RGB or char) — Fill color
+- `FaceAlpha` (double) — Transparency
+
+**Returns:** none
+
+---
+
+#### `addMarker(x, y, varargin)` — Add scatter event markers
+
+Overlays scatter markers at specified (X, Y) coordinates for annotating events or anomalies.
+
+```matlab
+fp.addMarker([10 25 40], [50 55 48], 'Color', 'g', 'Size', 100, 'Label', 'Peak Events')
+fp.addMarker(event_times, event_values, 'Marker', 's', 'Size', 80)
+```
+
+**Parameters:**
+- `x` (1×M double) — X coordinates of markers
+- `y` (1×M double) — Y coordinates of markers
+- `Color` (RGB or char) — Marker color
+- `Size` (double) — Marker size in points (default 36)
+- `Marker` (char) — 'o' (circle, default), 's' (square), '^' (triangle), etc.
+- `Label` (string) — Legend entry
+
+**Returns:** none
+
+---
+
+#### `addSensor(sensor, varargin)` — Add Sensor with threshold rules
+
+Integrates a Sensor object, automatically adding its lines and optionally visualizing resolved thresholds and violations.
+
+```matlab
+fp.addSensor(sensor_obj)
+fp.addSensor(sensor_obj, 'ShowThresholds', true, 'ShowViolations', true)
+fp.addSensor(sensor_obj, 'DisplayName', 'Motor1')
+```
+
+**Parameters:**
+- `sensor_obj` (Sensor handle) — Sensor with data (X, Y) and optional threshold rules
+- `ShowThresholds` (logical, default false) — Render threshold lines from sensor's ResolvedThresholds
+- `ShowViolations` (logical, default true) — Render violation markers
+- `DisplayName` (string) — Override sensor's name in legend
+
+**Returns:** none
+
+**Examples:**
+```matlab
+% Create and plot a sensor with state-dependent thresholds
+s = Sensor('temp', 'Name', 'Reactor Temp');
+s.X = linspace(0, 100, 1e6);
+s.Y = 300 + 10*randn(1, 1e6);
+s.addThresholdRule([], 320, 'upper', 'Normal High');
+s.addThresholdRule([], 350, 'upper', 'Alarm');
+s.resolve();
+
+fp = FastSense('Theme', 'dark');
+fp.addSensor(s, 'ShowThresholds', true);
+fp.render();
+```
+
+---
+
+#### `render()` — Finalize and display plot
+
+Creates figure/axes, renders all added lines, thresholds, and bands. Installs zoom/pan listeners and interactive toolbar.
+
+```matlab
+fp.render()
+fp.render('ShowGrid', true, 'ShowLegend', true)
+```
+
+**Parameters:**
+- `ShowGrid` (logical) — Display grid (default true if theme specifies)
+- `ShowLegend` (logical) — Display legend (default true if any DisplayName)
+- `XLabel` (string) — X-axis label (default '')
+- `YLabel` (string) — Y-axis label (default '')
+- `Title` (string) — Plot title
+
+**Returns:** none
+
+**Errors:**
+- Mismatched X/Y lengths in any line → error (should have been caught in `addLine`)
+- Non-monotonic X → error
+
+---
+
+#### `updateData(lineIndex, x, y)` — Replace line data in-place
+
+Updates a line's data after `render()` without recreating graphics objects (efficient for live streaming).
+
+```matlab
+fp.updateData(1, t_new, y_new)  % Update first line
+fp.updateData(2, x, y)          % Update second line
+```
+
+**Parameters:**
+- `lineIndex` (uint32) — 1-based index of line to update (in add order)
+- `x` (1×N double) — New X data (must be monotonically increasing)
+- `y` (1×N double) — New Y data
+
+**Returns:** none
+
+**Notes:**
+- Resets pyramid cache for the updated line
+- Re-triggers downsampling on next zoom/pan
+- Does NOT reset axis limits; use `axis auto` if needed
+
+---
+
+#### `setViolationsVisible(visible)` — Toggle violation markers
+
+Shows or hides all violation markers across all thresholds without modifying threshold visibility.
+
+```matlab
+fp.setViolationsVisible(true)   % Show all violations
+fp.setViolationsVisible(false)  % Hide all violations
+```
+
+**Parameters:**
+- `visible` (logical) — true = show, false = hide
+
+**Returns:** none
+
+---
+
+#### `setScale(axis, scale)` — Apply logarithmic or other scaling
+
+Transforms the Y-axis (or X-axis) to logarithmic, square-root, or other scales for better visualization of wide-range data.
+
+```matlab
+fp.setScale('Y', 'log')    % Logarithmic Y-axis
+fp.setScale('X', 'sqrt')   % Square-root X-axis
+fp.setScale('Y', 'linear') % Reset to linear
+```
+
+**Parameters:**
+- `axis` (char) — 'X' or 'Y'
+- `scale` (char) — 'linear' (default), 'log', 'sqrt', 'log10', 'pow2'
+
+**Returns:** none
+
+---
+
+### Properties
+
+| Property | Type | Default | Description |
+|----------|------|---------|-------------|
+| `ParentAxes` | axes | [] | Target axes (empty = create new) |
+| `LinkGroup` | string | '' | Synchronized zoom group ID |
+| `Theme` | struct | default | Visual styling from FastSenseTheme |
+| `IsRendered` | logical | false | True after `render()` |
+| `StorageMode` | char | 'memory' | 'memory', 'disk', or 'auto' |
+| `MemoryLimit` | double | 500e6 | Byte threshold for disk-backing |
+| `XType` | char | 'numeric' | 'numeric' or 'datenum' |
+| `ViewMode` | char | 'preserve' | 'preserve', 'follow', or 'reset' for live updates |
+| `ShowProgress` | logical | false | Display progress bar during render |
+| `DeferDraw` | logical | false | Skip drawnow during batch operations |
+
+---
+
+## SensorThreshold — Monitoring System
+
+### `Sensor` — Time series container with threshold rules
+
+Holds time-series data (X, Y) with optional discrete state channels and threshold rules that activate conditionally. Supports in-memory or disk-backed storage via FastSenseDataStore.
+
+**Constructor:**
+
+```matlab
+s = Sensor('key1', 'Name', 'Sensor1')
+s = Sensor('key2', 'MatFile', 'data.mat', 'KeyName', 'time_utc')
+s = Sensor('key3', 'Source', dataSource)
+```
+
+**Parameters:**
+- `key` (string) — Unique identifier for this sensor (first positional arg)
+- `Name` (string) — Display name (default = key)
+- `Units` (string) — Physical units (e.g., 'bar', '°C') for dashboards
+- `MatFile` (string) — .mat file path; loads X from KeyName field, Y from key field
+- `KeyName` (string) — Field name in MatFile for X data (default 'time')
+- `Source` (DataSource) — External data source object (MatFileDataSource, etc.)
+
+**Properties:**
+
+| Property | Type | Default | Description |
+|----------|------|---------|-------------|
+| `X` | 1×N double | [] | Time/X values (monotonically increasing) |
+| `Y` | 1×N double | [] | Data values (may contain NaN) |
+| `Key` | string | — | Unique ID (read-only) |
+| `Name` | string | Key | Display name |
+| `Units` | string | '' | Physical units |
+| `ID` | uint32 | [] | Numeric ID (optional) |
+| `ResolvedThresholds` | struct | [] | Output of resolve() |
+| `ResolvedViolations` | struct | [] | Violation events |
+| `StateChannels` | StateChannel[] | [] | Discrete mode signals |
+| `ThresholdRules` | ThresholdRule[] | [] | Conditional thresholds |
+
+**Methods:**
+
+#### `addStateChannel(stateChannel)` — Attach discrete state signal
+
+Adds a StateChannel that models discrete system state (e.g., 'idle', 'running', 'shutdown') at different times. Used by ThresholdRules to condition threshold activation.
+
+```matlab
+sc = StateChannel('machine_mode');
+sc.X = [0 30 60 90];
+sc.Y = [0 1 1 0];  % 0=idle, 1=running
 s.addStateChannel(sc);
 ```
 
-##### addThresholdRule
+**Parameters:**
+- `stateChannel` (StateChannel handle) — State signal to attach
 
-```matlab
-s.addThresholdRule(condition, value, varargin)
-```
-
-Define a conditional threshold rule.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `condition` | struct | State match conditions (e.g., `struct('mode', 1)`) |
-| `value` | double | Threshold value |
-| `'Direction'` | `'upper'` \| `'lower'` | Violation sense |
-| `'Label'` | char | Threshold name |
-| `'Color'` | RGB | Display color |
-| `'LineStyle'` | char | `'-'` \| `'--'` \| `':'` |
-
-**Example:**
-
-```matlab
-% Different thresholds for idle vs running
-s.addThresholdRule(struct('mode', 1), 30, 'Direction', 'upper', 'Label', 'Idle High');
-s.addThresholdRule(struct('mode', 2), 80, 'Direction', 'upper', 'Label', 'Running High');
-s.addThresholdRule(struct('mode', 2), 20, 'Direction', 'lower', 'Label', 'Running Low');
-```
-
-##### resolve
-
-```matlab
-resolved = s.resolve()
-```
-
-Precompute all threshold lines and violations based on current state channels.
-
-**Returns:** struct with fields:
-- `Thresholds` — array of threshold structs (X, Y, Label, Direction, Color, LineStyle)
-- `Violations` — array of violation structs (X, Y, Label, Direction, RuleIdx)
-
-**Example:**
-
-```matlab
-s.resolve();
-% Now thresholds and violations are cached for fast plotting
-% Add to FastSense with automatic rendering
-fs.addSensor(s);
-```
-
-##### toDisk
-
-```matlab
-s.toDisk(varargin)
-```
-
-Move sensor data to disk-backed SQLite storage (for large datasets).
-
-| Parameter | Type | Description |
-|---|---|---|
-| `'MemoryLimit'` | double | Switch threshold (bytes, default: 1GB) |
-
-**Example:**
-
-```matlab
-s.toDisk();  % auto if X/Y exceed 1GB
-```
-
-##### isOnDisk
-
-```matlab
-onDisk = s.isOnDisk()
-```
-
-Check if data is disk-backed.
+**Returns:** none
 
 ---
 
-### StateChannel Class
+#### `addThresholdRule(condition, value, direction, label)` — Add threshold rule
 
-Represents a discrete or continuous state variable with piecewise-constant values.
-
-#### Constructor
+Defines a conditional threshold that activates only when all state conditions match. Multiple rules can apply to the same threshold level (e.g., upper and lower limits in different states).
 
 ```matlab
-sc = StateChannel('X', t, 'Y', values, varargin)
+s.addThresholdRule([], 100, 'upper', 'Unconditional High')  % Always active
+s.addThresholdRule(struct('machine_mode', 1), 80, 'upper', 'Run High')  % Only when mode=1
+s.addThresholdRule(struct('machine_mode', 1, 'zone', 'A'), 75, 'lower', 'Zone A Low')  % Multi-field AND
 ```
 
-| Parameter | Type | Description |
-|---|---|---|
-| `'X'` | double 1×M | Transition timestamps |
-| `'Y'` | double or cell 1×M | State values (numeric or strings) |
-| `'KeyName'` | char | State variable name (e.g., `'mode'`) |
+**Parameters:**
+- `condition` (struct or []) — State conditions; empty [] = always active. Struct fields are state channel KeyNames; values are target state values (numeric or string)
+- `value` (double) — Threshold numeric value
+- `direction` (char) — 'upper' or 'lower'
+- `label` (string) — Descriptive name (e.g., 'warning', 'critical')
 
-**Example:**
-
-```matlab
-% Numeric state
-sc = StateChannel('X', [0, 100, 500], 'Y', [1, 2, 1], 'KeyName', 'mode');
-
-% Categorical state
-sc = StateChannel('X', [0, 200, 600], 'Y', {'idle', 'running', 'fault'}, ...
-                  'KeyName', 'status');
-```
-
-#### Methods
-
-##### valueAt
-
-```matlab
-val = sc.valueAt(t)  % single value
-vals = sc.valueAt(t_array)  % vectorized
-```
-
-Look up state value at time(s) using forward-fill interpolation.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `t` | double | Time(s) to query |
-
-**Returns:** Scalar or array of state values at requested times
-
-**Example:**
-
-```matlab
-mode_at_100s = sc.valueAt(100);  % e.g., 2
-modes_over_time = sc.valueAt([50, 150, 250]);  % e.g., [1 2 2]
-```
-
-### ThresholdRule Class
-
-Pairs a state condition with a threshold value and violation direction.
-
-#### Constructor
-
-```matlab
-rule = ThresholdRule(condition, value, varargin)
-```
-
-| Parameter | Type | Description |
-|---|---|---|
-| `condition` | struct | State field matches (empty = always active) |
-| `value` | double | Threshold Y value |
-| `'Direction'` | `'upper'` \| `'lower'` | Violation sense (default: `'upper'`) |
-| `'Label'` | char | Display label (default: `''`) |
-| `'Color'` | RGB | Threshold line color |
-| `'LineStyle'` | char | Line style (default: `'-'`) |
-
-#### Methods
-
-##### matchesState
-
-```matlab
-matches = rule.matchesState(stateStruct)
-```
-
-Check if a state struct satisfies the rule's condition.
-
-**Example:**
-
-```matlab
-rule = ThresholdRule(struct('mode', 2, 'phase', 1), 50);
-matches = rule.matchesState(struct('mode', 2, 'phase', 1));  % true
-matches = rule.matchesState(struct('mode', 1, 'phase', 1));  % false
-```
+**Returns:** none
 
 ---
 
-## Dashboard Module
+#### `resolve()` — Precompute violations and thresholds
 
-Widget-based dashboard orchestration system.
-
-### DashboardEngine Class
-
-Top-level orchestrator for multi-widget dashboards.
-
-#### Constructor
+Evaluates all ThresholdRules across StateChannels to compute which thresholds are active at each time and which data points violate them. Results stored in `ResolvedThresholds` and `ResolvedViolations`.
 
 ```matlab
-db = DashboardEngine(varargin)
+s.resolve()  % In-memory
+s.resolve('UseMex', true)  % Force MEX path if available
 ```
 
-| Parameter | Type | Default | Description |
-|---|---|---|---|
-| `'Name'` | char | `'Dashboard'` | Window title |
-| `'Theme'` | char or struct | `'dark'` | Global theme |
-| `'LiveInterval'` | double | `1` | Update interval (seconds) |
+**Parameters:**
+- `UseMex` (logical, optional) — Force use of MEX implementation (default auto-detect)
 
-**Example:**
+**Returns:** none
 
-```matlab
-db = DashboardEngine('Name', 'Industrial Monitor', 'Theme', 'industrial');
-```
-
-#### Methods
-
-##### addWidget
-
-```matlab
-w = db.addWidget(type, varargin)
-```
-
-Add a widget to the dashboard.
-
-| Parameter | Type | Values | Description |
-|---|---|---|---|
-| `type` | char | `'fastsense'` \| `'number'` \| `'gauge'` \| `'status'` \| `'table'` \| `'text'` \| `'rawaxes'` \| `'timeline'` | Widget type |
-| `'Title'` | char | — | Display title |
-| `'Position'` | 1×4 double | — | `[col, row, width, height]` in 24-column grid |
-| `'Sensor'` | Sensor | — | Primary data binding (for most widget types) |
-| `'Theme'` | struct | — | Per-widget theme override |
-
-**Returns:** Widget object
-
-**Example:**
-
-```matlab
-% FastSense plot
-w1 = db.addWidget('fastsense', 'Title', 'Temperature', 'Position', [1 1 12 3], ...
-                  'Sensor', temp_sensor);
-
-% Big number
-w2 = db.addWidget('number', 'Title', 'Current', 'Position', [13 1 6 1], ...
-                  'Sensor', current_sensor);
-
-% Status indicator
-w3 = db.addWidget('status', 'Title', 'Pump Status', 'Position', [19 1 6 1], ...
-                  'Sensor', pump_sensor);
-
-db.render();
-```
-
-##### removeWidget
-
-```matlab
-db.removeWidget(idx)
-```
-
-Remove widget by index.
-
-##### render
-
-```matlab
-db.render()
-```
-
-Create figure and render all widgets into the grid layout.
-
-##### startLive
-
-```matlab
-db.startLive(varargin)
-```
-
-Start live update timer.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `'Interval'` | double | Update interval (override constructor default) |
-
-##### stopLive
-
-```matlab
-db.stopLive()
-```
-
-Stop live update timer.
-
-##### save
-
-```matlab
-db.save(filename)
-```
-
-Save dashboard configuration to JSON file.
-
-##### load
-
-```matlab
-db = db.load(filename)
-```
-
-Load dashboard from JSON.
+**Performance:**
+- In-memory: O(T·S·R) where T=data points, S=state channels, R=threshold rules. Typically <100ms for 1M points, <10s for 100M with MEX.
+- Disk-backed: MEX-optimized SQL queries with early termination; <5s for 500M points.
 
 ---
 
-### DashboardWidget (Abstract Base Class)
+#### `getThresholdsAt(time)` — Query active thresholds at a timestamp
 
-Base class for all widget types.
+Returns a struct of threshold values that are active at the specified time, accounting for all state conditions.
 
-#### Properties
+```matlab
+th = s.getThresholdsAt(50.5)  % At time 50.5
+% Returns: struct with fields for each active threshold (e.g., th.warning=80, th.critical=95)
+```
+
+**Parameters:**
+- `time` (double) — Query time (must be within X range)
+
+**Returns:** struct with fields named by ThresholdRule labels, values are numeric thresholds (empty struct if no rules active)
+
+---
+
+#### `toDisk()` — Move data to SQLite disk storage
+
+Converts in-memory data to disk-backed FastSenseDataStore (SQLite with chunked BLOB storage) to conserve RAM on large datasets.
+
+```matlab
+s.toDisk()  % Auto-location in temp directory
+s.toDisk('Location', '/data/sensors/cache')  % Custom path
+s.toDisk('ChunkSize', 50000)  % Points per chunk (default 100K)
+```
+
+**Parameters:**
+- `Location` (string) — Directory for SQLite files (default MATLAB tempdir)
+- `ChunkSize` (uint32) — Points per chunk (default 100000)
+
+**Returns:** none
+
+**Notes:**
+- Data is immutable after `toDisk()`; changes require `toMemory()` first
+- Rebuilding pyramid cache happens automatically on first zoom after `toDisk()`
+
+---
+
+#### `toMemory()` — Restore from disk to RAM
+
+Loads disk-backed data back into memory.
+
+```matlab
+s.toMemory()  % Restore to X/Y properties
+```
+
+**Returns:** none
+
+---
+
+#### `isOnDisk()` — Check storage mode
+
+Returns true if data is currently disk-backed.
+
+```matlab
+isDisked = s.isOnDisk()  % logical
+```
+
+**Returns:** logical
+
+---
+
+### `StateChannel` — Discrete state signal
+
+Models a piecewise-constant ("zero-order hold") state signal that changes at specific times. Used to condition threshold activation.
+
+**Constructor:**
+
+```matlab
+sc = StateChannel('key1')
+sc = StateChannel('key1', 'Name', 'Machine Mode')
+sc = StateChannel('key1', 'MatFile', 'state.mat', 'KeyName', 'timestamps')
+```
+
+**Parameters:**
+- `key` (string) — Unique identifier
+- `Name` (string) — Display name (default = key)
+- `MatFile` (string) — .mat file with state data
+- `KeyName` (string) — Field name for X data in .mat file (default 'time')
+
+**Properties:**
 
 | Property | Type | Description |
-|---|---|---|
-| `Title` | char | Display title |
-| `Position` | 1×4 double | `[col, row, width, height]` |
-| `Sensor` | Sensor | Primary data binding |
-| `Theme` | struct | Widget-level theme overrides |
-| `TimeRange` | 1×2 double | `[tStart, tEnd]` for global time sync |
-| `Description` | char | Optional tooltip text |
+|----------|------|-------------|
+| `X` | 1×M double | Transition times (monotonically increasing) |
+| `Y` | 1×M (numeric or cell string) | State values (numeric or string) |
+| `KeyName` | string | Unique identifier |
 
-#### Methods
+**Methods:**
 
-##### render
+#### `valueAt(times)` — Query state at times
 
-```matlab
-render(parentPanel)
-```
-
-Create graphics inside parent panel.
-
-##### refresh
+Returns state values at specified timestamps using forward-fill (last-observation-carry-forward) interpolation.
 
 ```matlab
-refresh()
+state_at_50 = sc.valueAt(50.0)          % Scalar → scalar
+states = sc.valueAt([10 20 30 40])      % Vector → vector
 ```
 
-Update display with latest data.
+**Parameters:**
+- `times` (double scalar or 1×M vector) — Query time(s)
 
-##### toStruct
+**Returns:** 
+- Scalar times → scalar state value (numeric or string)
+- Vector times → 1×M state values (numeric vector or cell string array)
 
-```matlab
-s = toStruct()
-```
-
-Serialize widget to struct for JSON export.
-
-##### fromStruct
-
-```matlab
-[w, resolver] = fromStruct(s)
-```
-
-Deserialize widget from struct.
+**Notes:**
+- Times before first X return Y(1)
+- Times after last X return Y(end)
+- Uses binary search internally (O(log M) per query)
 
 ---
 
-### FastSenseWidget
+### `ThresholdRule` — Conditional threshold definition
 
-Time-series plot widget wrapping FastSense.
+Encodes a threshold value with optional state conditions, visual styling, and metadata.
 
-#### Constructor
-
-```matlab
-w = FastSenseWidget(varargin)
-```
-
-| Parameter | Type | Description |
-|---|---|---|
-| `'Sensor'` | Sensor | Primary data (auto-thresholds) |
-| `'Title'` | char | Widget title |
-| `'Position'` | 1×4 double | Grid position |
-
-**Example:**
+**Constructor:**
 
 ```matlab
-w = FastSenseWidget('Sensor', temp_sensor, 'Title', 'Reactor Temp', ...
-                    'Position', [1 1 12 3]);
+rule = ThresholdRule(struct('mode', 1), 100, 'upper', 'Run Limit')
+rule = ThresholdRule([], 50, 'lower', 'Min')  % Unconditional
 ```
+
+**Parameters:**
+- `condition` (struct or []) — AND'd state conditions
+- `value` (double) — Threshold level
+- `direction` (char) — 'upper' or 'lower'
+- `label` (string) — Display name
+
+**Properties:**
+
+| Property | Type | Default |
+|----------|------|---------|
+| `Condition` | struct | [] |
+| `Value` | double | — |
+| `Direction` | char | — |
+| `Label` | string | — |
+| `Color` | RGB | theme-dependent |
+| `LineStyle` | char | '-' |
+| `LineWidth` | double | theme-dependent |
+
+**Methods:**
+
+#### `matchesState(stateStruct)` — Test if rule applies
+
+Evaluates whether a state struct matches this rule's condition.
+
+```matlab
+matches = rule.matchesState(struct('mode', 1))  % true if condition met
+```
+
+**Parameters:**
+- `stateStruct` (struct) — State values keyed by StateChannel KeyName
+
+**Returns:** logical
 
 ---
 
-### NumberWidget
+### `SensorRegistry` — Predefined sensor catalog
 
-Display a single numeric value with trend indicator.
+Static (singleton-like) class providing a global catalog of sensors for quick access and organization.
 
-#### Constructor
+**Methods:**
 
-```matlab
-w = NumberWidget(varargin)
-```
-
-| Parameter | Type | Description |
-|---|---|---|
-| `'Sensor'` | Sensor | Data source (Y value = latest point) |
-| `'Title'` | char | Widget title |
-| `'Position'` | 1×4 double | Grid position |
-
-**Example:**
+#### `get(key)` — Retrieve sensor by key
 
 ```matlab
-w = NumberWidget('Sensor', pressure_sensor, 'Title', 'Pressure', ...
-                 'Position', [13 1 6 1]);
+s = SensorRegistry.get('pressure_01')
 ```
+
+**Parameters:**
+- `key` (string) — Sensor key
+
+**Returns:** Sensor handle or error if not found
 
 ---
 
-### GaugeWidget
-
-Circular gauge with value and range.
-
-#### Constructor
-
-```matlab
-w = GaugeWidget(varargin)
-```
-
-| Parameter | Type | Description |
-|---|---|---|
-| `'Sensor'` | Sensor | Data source (Y value = latest) |
-| `'Style'` | `'arc'` \| `'donut'` \| `'bar'` \| `'thermometer'` | Gauge style |
-| `'Range'` | 1×2 double | `[min, max]` (auto-derived if omitted) |
-| `'Title'` | char | Widget title |
-| `'Position'` | 1×4 double | Grid position |
-
-**Example:**
-
-```matlab
-w = GaugeWidget('Sensor', flow_sensor, 'Style', 'donut', ...
-                'Range', [0, 100], 'Title', 'Flow Rate', ...
-                'Position', [13 3 6 2]);
-```
-
----
-
-### StatusWidget
-
-Colored indicator (OK / Warning / Alarm).
-
-#### Constructor
-
-```matlab
-w = StatusWidget(varargin)
-```
-
-| Parameter | Type | Description |
-|---|---|---|
-| `'Sensor'` | Sensor | Data source (status = worst violated threshold) |
-| `'Title'` | char | Widget title |
-| `'Position'` | 1×4 double | Grid position |
-
-**Example:**
-
-```matlab
-w = StatusWidget('Sensor', pump_sensor, 'Title', 'Pump Health', ...
-                 'Position', [19 1 6 1]);
-```
-
----
-
-### TableWidget
-
-Tabular data display.
-
-#### Constructor
-
-```matlab
-w = TableWidget(varargin)
-```
-
-| Parameter | Type | Description |
-|---|---|---|
-| `'Data'` | cell array or table | Display data |
-| `'ColumnNames'` | cell of char | Column headers |
-| `'Title'` | char | Widget title |
-| `'Position'` | 1×4 double | Grid position |
-
-**Example:**
-
-```matlab
-data = {'Motor 1', 'OK'; 'Motor 2', 'Warning'; 'Motor 3', 'Alarm'};
-w = TableWidget('Data', data, 'ColumnNames', {'Name', 'Status'}, ...
-                'Title', 'Fleet Status', 'Position', [1 4 12 2]);
-```
-
----
-
-### TextWidget
-
-Static text label or section header.
-
-#### Constructor
-
-```matlab
-w = TextWidget(varargin)
-```
-
-| Parameter | Type | Description |
-|---|---|---|
-| `'Content'` | char | Text to display |
-| `'Title'` | char | Optional title |
-| `'Position'` | 1×4 double | Grid position |
-
----
-
-### RawAxesWidget
-
-Custom MATLAB axes plot via callback.
-
-#### Constructor
-
-```matlab
-w = RawAxesWidget(varargin)
-```
-
-| Parameter | Type | Description |
-|---|---|---|
-| `'PlotFcn'` | function_handle | Called with axes handle: `@(ax) plot(ax, ...)` |
-| `'Title'` | char | Widget title |
-| `'Position'` | 1×4 double | Grid position |
-
-**Example:**
-
-```matlab
-w = RawAxesWidget('PlotFcn', @(ax) bar(ax, [1 2 3], [10 20 15]), ...
-                  'Title', 'Production by Shift', 'Position', [13 4 12 2]);
-```
-
----
-
-## EventDetection Module
-
-Real-time and historical threshold violation monitoring.
-
-### EventDetector Class
-
-Identifies threshold violations and groups them into discrete events.
-
-#### Constructor
-
-```matlab
-ed = EventDetector(varargin)
-```
-
-| Parameter | Type | Default | Description |
-|---|---|---|---|
-| `'MinDuration'` | double | `0` | Minimum event duration (seconds) |
-| `'OnEventStart'` | function_handle | `[]` | Callback: `@(event)` |
-| `'MaxCallsPerEvent'` | double | `1` | Max callback fires per event |
-
-#### Methods
-
-##### detect
-
-```matlab
-events = ed.detect(t, values, threshold, direction, label, sensorName)
-```
-
-Detect events from time-series data.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `t` | double 1×N | Time vector |
-| `values` | double 1×N | Data values |
-| `threshold` | double | Threshold value |
-| `direction` | `'upper'` \| `'lower'` | Violation sense |
-| `label` | char | Threshold label |
-| `sensorName` | char | Sensor name (for event metadata) |
-
-**Returns:** Event array (empty if no events)
-
-**Example:**
-
-```matlab
-ed = EventDetector('MinDuration', 2, ...
-                   'OnEventStart', @(e) fprintf('[EVENT] %s exceeds %.1f\n', e.ThresholdLabel, e.ThresholdValue));
-events = ed.detect(time, temperature, 100, 'upper', 'Critical Temp', 'Reactor');
-```
-
----
-
-### Event Class (Value Class
+#### `getMultiple(keys)` — Batch retrieve sensors
