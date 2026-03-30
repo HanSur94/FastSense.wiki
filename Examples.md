@@ -1,561 +1,189 @@
 # Examples
 
-FastSense includes 80+ runnable examples in the `examples/` directory covering basic plots, dashboards, sensor monitoring, event detection, and stress tests. Each demonstrates core features with realistic datasets.
+FastSense includes 80+ runnable examples demonstrating core features, layouts, data handling, sensor/threshold workflows, event detection, dashboard components, and performance at scale.
 
 ## Running Examples
 
 ```matlab
-install;              % Set up FastSense and compile MEX acceleration
+install;
 cd examples
-example_basic;        % Run individual example
-run_all_examples;     % Run all examples with 5-second pauses
-demo_all;             % Interactive mode (prompts to advance, keeps plots open)
+
+example_basic;          % Run a specific example
+run_all_examples;       % Run all examples sequentially (non-interactive)
+demo_all;               % Interactive demo with ENTER pauses (keeps all plots open)
 ```
 
----
+## Quick Start
 
-## Basic Plotting
+| Example | Data Points | Description |
+|---------|------------|-------------|
+| `example_basic` | 10M | Noisy sine wave with warning and alarm thresholds. Core FastSense workflow: addLine, addThreshold, render, interactive zoom |
+| `example_multi` | 5 × 1M | Five sensor lines with shared thresholds and automatic color cycling |
+| `example_100M` | 100M | Extreme-scale stress test demonstrating real-time zoom on 100 million points (~800 MB dataset) |
 
-### Simple Multi-Point Visualization
+## Layout & Dashboard Examples
 
-```matlab
-% example_basic.m — Plot 10M noisy sine with thresholds
-fp = FastSense('Theme', 'dark');
-x = linspace(0, 100, 1e7);
-y = sin(x) + 0.1 * randn(size(x));
-fp.addLine(x, y, 'DisplayName', 'Sensor 1');
-fp.addThreshold(0.8, 'Direction', 'upper', 'ShowViolations', true, ...
-    'Color', 'r', 'Label', 'Upper Alarm');
-fp.addThreshold(-0.8, 'Direction', 'lower', 'ShowViolations', true, ...
-    'Color', [1 0.6 0], 'Label', 'Lower Warning');
-fp.render();
-```
+| Example | Description |
+|---------|-------------|
+| `example_dashboard` | 2×2 FastSenseGrid with bands, shaded confidence regions, filled areas, and event markers. Demonstrates setTileSpan(), per-tile themes, and title/label management |
+| `example_dashboard_9tile` | 3×3 industrial monitoring console with 9 signal types (15M+ total points). Shows multi-sensor layouts with NaN gaps, LTTB downsampling, recovery markers, overlaid channels, and fill-under-curve |
+| `example_mixed_tiles` | 2×3 grid mixing FastSense optimized plots with raw MATLAB axes (bar, scatter, histogram). Demonstrates hybrid layout patterns |
+| `example_dock` | FastSenseDock with 5 tabbed dashboards (Temperature, Power, Hydraulics, Electrical, Environmental) using datetime axes and synchronized zoom |
+| `example_dock_disk` | Five disk-backed tabs with 35 sensors and ~100M total points distributed across tiles. Shows automatic memory-to-disk transitions and state-dependent dynamic thresholds |
+| `example_dock_many_tabs` | 20 tabs in a single FastSenseDock window, exercising the scrollable tab bar left/right navigation |
+| `example_linked` | Three linked subplots (pressure, temperature, vibration) with synchronized zoom/pan using LinkGroup |
+| `example_multi_sensor_linked` | 4-channel real-time dashboard with linked axes, state-dependent alarms (idle/running/maintenance modes), and warning/critical level visualization |
 
-**Key features demonstrated:**
-- Creating a FastSense instance with theme selection
-- Adding a data line with 10M points
-- Adding upper/lower threshold lines
-- Violation marker display (scatter overlay at threshold crossings)
-- Interactive zoom/pan with dynamic downsampling
+## Data Handling & Patterns
 
-### Multiple Lines with Auto Color Cycling
+| Example | Data Characteristics | Description |
+|---------|--------|-------------|
+| `example_nan_gaps` | 1M points with NaN dropouts | Seamless handling of missing data regions with no visual artifacts |
+| `example_uneven_sampling` | Variable rate (10 Hz + 10 kHz bursts) | Event-driven data acquisition with sparse monitoring interrupted by dense measurement periods |
+| `example_vibration` | 20M points @ 50 kHz | High-frequency accelerometer data with shaft harmonics and bearing fault detection |
+| `example_ecg` | 5M points @ 1 kHz | Biomedical ECG with QRS complexes, T waves, baseline wander, and injected PVCs (arrhythmias) |
+| `example_lttb_vs_minmax` | 5M damped sine wave | Side-by-side comparison of LTTB (shape-preserving) vs MinMax (extrema-preserving) downsampling with linked zoom |
 
-```matlab
-% example_multi.m — Five sensors, shared thresholds
-fp = FastSense();
-for i = 1:5
-    x = linspace(0, 100, 1e6);
-    y = sin(x + i) + 0.2*randn(size(x));
-    fp.addLine(x, y, 'DisplayName', sprintf('Sensor %d', i), ...
-        'DownsampleMethod', 'minmax');
-end
-fp.addThreshold(1.2, 'Direction', 'upper');
-fp.render();
-```
+## Visual Features & Styling
 
-**Features:**
-- Multiple lines with automatic color assignment from theme palette
-- Downsampling method specification per line
-- Shared threshold across all lines
+| Example | Description |
+|---------|-------------|
+| `example_alarm_bands` | 2M industrial dataset with 4-level alarm hierarchy (HH/H/L/LL). Color-coded bands with line style differentiation and violation marker toggle |
+| `example_themes` | Same 10M dataset rendered in all 6 built-in themes (default, dark, light, industrial, scientific, ocean) plus color palette variants |
+| `example_toolbar` | Interactive toolbar UI with data cursor (snap-to-nearest), crosshair hover, grid/legend toggle, Y-axis autoscale, PNG export, and metadata overlay. Live mode with file polling |
+| `example_datetime` | 50M-point temperature series with datetime X-axis. Auto-adaptive tick labels (day/hour/minute/second precision based on zoom). Compares toolbar datetime formatting with/without FastSenseToolbar |
+| `example_visual_features` | 2×2 FastSenseGrid showcasing addBand (alarm zones), addShaded (confidence intervals), addFill (area-under-curve), and addMarker (event annotations) |
+| `example_navigator_overlay` | Standalone NavigatorOverlay (interactive zoom rectangle with dimming) for custom overview+detail view patterns |
 
-### Handling Missing Data (NaN Gaps)
+## Sensor & Threshold Workflows
 
-```matlab
-% example_nan_gaps.m — Data with sensor dropouts
-x = linspace(0, 100, 1e6);
-y = sin(x);
-% Inject dropout regions
-y(100000:105000) = NaN;
-y(500000:502000) = NaN;
-fp = FastSense();
-fp.addLine(x, y, 'DisplayName', 'Temp with dropouts');
-fp.addThreshold(0.5, 'Direction', 'upper', 'ShowViolations', true);
-fp.render();
-```
-
-**Output:** Visible gaps in the line where NaN values appear; thresholds and violations computed only across contiguous segments.
-
----
-
-## Dashboard Layouts
-
-### Tiled Grid with Spanning
-
-```matlab
-% example_dashboard.m — 2×2 grid with spanning tiles
-fig = FastSenseGrid(2, 2, 'Theme', 'dark');
-fig.setTileSpan(1, [1 2]);  % Top tile spans 2 columns (double width)
-
-x = linspace(0, 100, 2e6);
-
-% Tile 1: Pressure (spans 2 cols)
-fp1 = fig.tile(1);
-fp1.addLine(x, 5 + 2*sin(x) + 0.1*randn(size(x)), 'DisplayName', 'Pressure');
-fp1.addBand(6, 6.5, 'FaceColor', [1 0 0], 'FaceAlpha', 0.15, 'Label', 'Alarm Zone');
-fig.setTileTitle(1, 'Pressure Monitor (bar)');
-
-% Tile 2: Temperature
-fp2 = fig.tile(2);
-fp2.addLine(x, 70 + 5*cos(x) + 0.2*randn(size(x)), 'DisplayName', 'Temperature');
-fp2.addThreshold(75, 'Direction', 'upper', 'ShowViolations', true);
-fig.setTileTitle(2, 'Temperature (°C)');
-
-% Tile 3: Vibration
-fp3 = fig.tile(3);
-fp3.addLine(x, 2*randn(size(x)), 'DisplayName', 'Acceleration');
-fp3.addThreshold(3, 'Direction', 'upper', 'ShowViolations', true);
-fig.setTileTitle(3, 'Vibration (g)');
-
-fig.renderAll();
-```
-
-**Features:**
-- Multi-tile responsive grid (FastSenseGrid)
-- Per-tile spanning (`setTileSpan`)
-- Per-tile titles via `setTileTitle`
-- Independent FastSense instances per tile with shared theme
-- Bands and thresholds on different tiles
-
-```mermaid
-graph TB
-    subgraph Grid["2×2 Grid Layout"]
-        T1["Tile 1: Pressure<br/>(spans 2 cols)"]
-        T2["Tile 2: Temp"]
-        T3["Tile 3: Vibration"]
-    end
-    T1 ---|double width| T2
-    T2 ---|single width| T3
-```
-
-### Tabbed Multi-Dashboard
-
-```matlab
-% example_dock.m — 5 tabbed dashboards in one window
-dock = FastSenseDock();
-
-for tabIdx = 1:5
-    grid = FastSenseGrid(2, 2, 'Theme', 'ocean');
-    
-    for tileIdx = 1:4
-        fp = grid.tile(tileIdx);
-        x = linspace(0, 100, 1e6 * tabIdx);
-        y = sin(x * tabIdx) + 0.1*randn(size(x));
-        fp.addLine(x, y, 'DisplayName', ...
-            sprintf('Tab %d, Sensor %d', tabIdx, tileIdx));
-        fp.addThreshold(0.8, 'Direction', 'upper', 'ShowViolations', true);
-        grid.setTileTitle(tileIdx, sprintf('Sensor %d (Tab %d)', tileIdx, tabIdx));
-    end
-    
-    grid.renderAll();
-    dock.addTab(grid, sprintf('Tab %d', tabIdx));
-end
-```
-
-**Features:**
-- FastSenseDock container for multiple grids
-- Per-tab independence with scrollable tab bar
-- Each tab can have its own layout and data
-
----
-
-## Visual Enhancements
-
-### Shaded Bands and Fills
-
-```matlab
-% example_visual_features.m — Confidence bands, fills, markers
-fp = FastSense('Theme', 'scientific');
-x = linspace(0, 50, 5e5);
-y = exp(-0.05*x) .* cos(x);
-
-% Main signal
-fp.addLine(x, y, 'DisplayName', 'Signal', 'Color', 'b', 'LineWidth', 1.5);
-
-% Confidence envelope (shaded band between two curves)
-y_upper = y + 0.1 + 0.05*randn(size(y));
-y_lower = y - 0.1 + 0.05*randn(size(y));
-fp.addShaded(x, y_upper, y_lower, 'FaceColor', [0.3 0.7 1], ...
-    'FaceAlpha', 0.2, 'EdgeColor', 'none', 'DisplayName', '±1σ');
-
-% Horizontal alarm band (constant Y bounds)
-fp.addBand(-0.3, 0.3, 'FaceColor', [1 1 0], 'FaceAlpha', 0.1, ...
-    'Label', 'Safe Zone');
-
-% Area fill to baseline
-fp.addFill(x, y, 'FaceColor', [1 0.5 0], 'FaceAlpha', 0.1, ...
-    'DisplayName', 'Energy');
-
-% Event markers at specific points
-event_idx = 1:50000:numel(x);
-fp.addMarker(x(event_idx), y(event_idx), 'Marker', '*', ...
-    'MarkerSize', 10, 'Color', 'r', 'DisplayName', 'Events');
-
-fp.render();
-```
-
-**Output:**
-```
-Rendered plot showing:
-- Blue line (main signal)
-- Light-blue shaded confidence band
-- Yellow horizontal alarm zone
-- Orange area fill under the curve
-- Red asterisk event markers
-```
-
-### All Six Themes
-
-```matlab
-% example_themes.m — Visual comparison of theme presets
-x = linspace(0, 100, 1e6);
-y = sin(x) + 0.1*randn(size(x));
-
-themes = {'default', 'dark', 'light', 'industrial', 'scientific', 'ocean'};
-
-for i = 1:length(themes)
-    subplot(2, 3, i);
-    fp = FastSense('Parent', gca, 'Theme', themes{i});
-    fp.addLine(x, y);
-    fp.addThreshold(0.8, 'Direction', 'upper', 'ShowViolations', true);
-    fp.render();
-    title(themes{i});
-end
-```
-
----
-
-## Sensor Monitoring
-
-### Sensor with State-Dependent Thresholds
-
-```matlab
-% example_sensor_threshold.m — Thresholds change based on machine state
-x = linspace(0, 200, 1e6);
-y = 50 + 10*randn(size(x));
-
-% Create sensor
-sensor = Sensor('chamber_pressure');
-sensor.X = x;
-sensor.Y = y;
-
-% Machine state: idle (0) → running (1) → shutdown (2)
-state_chan = StateChannel('machine_state');
-state_chan.X = [0 50 150 200];
-state_chan.Y = [0 1 2 1];
-sensor.addStateChannel(state_chan);
-
-% Different thresholds per state
-sensor.addThresholdRule(struct('machine_state', 0), 65, ...
-    'Direction', 'upper', 'Label', 'Idle HI', 'Color', 'y');
-sensor.addThresholdRule(struct('machine_state', 1), 75, ...
-    'Direction', 'upper', 'Label', 'Run HI', 'Color', 'r');
-sensor.addThresholdRule(struct('machine_state', 2), 70, ...
-    'Direction', 'upper', 'Label', 'Shutdown HI', 'Color', [1 0.5 0]);
-
-% Resolve thresholds and violations
-sensor.resolve();
-
-% Plot with all resolved thresholds
-fp = FastSense('Theme', 'industrial');
-fp.addSensor(sensor, 'ShowThresholds', true);
-fp.render();
-```
-
-**Output:** Line plot with three different threshold lines active in different time regions based on machine state.
-
-### Multiple Sensors from Registry
-
-```matlab
-% example_sensor_registry.m — Use predefined sensor catalog
-registry = SensorRegistry();
-sensors = registry.getMultiple({'temperature', 'pressure', 'vibration'});
-
-% Create dashboard
-fig = FastSenseGrid(1, 3, 'Theme', 'dark');
-
-for i = 1:3
-    fp = fig.tile(i);
-    fp.addSensor(sensors{i}, 'ShowThresholds', true);
-    fig.setTileTitle(i, sensors{i}.Name);
-end
-
-fig.renderAll();
-```
-
----
+| Example | Description |
+|---------|-------------|
+| `example_sensor_static` | Basic Sensor with unconditional upper/lower static thresholds (e.g., warning 80, alarm 95) |
+| `example_sensor_threshold` | Dynamic thresholds that switch based on StateChannel (machine mode: idle/running/evacuated). Each mode has its own alarm limits |
+| `example_sensor_multi_state` | Two StateChannels (numeric machine mode + string zone identifier) with compound conditions (e.g., 'running AND zone_b') |
+| `example_sensor_registry` | Complete SensorRegistry workflow: list(), get(), getMultiple(), printTable(), register(), unregister(), and interactive viewer() GUI |
+| `example_sensor_dashboard` | 2×2 FastSenseGrid combining registry sensor retrieval with dynamic threshold rules and multi-panel layout |
+| `example_sensor_todisk` | Sensor.toDisk() migration to SQLite-backed FastSenseDataStore for 100M+ point datasets with round-trip toMemory(), custom metadata columns, and disk-backed rendering |
 
 ## Event Detection
 
-### Real-Time Event Detection with Viewer
+| Example | Description |
+|---------|-------------|
+| `example_event_detection_live` | Three mock industrial sensors (temp, pressure, vibration) with threshold violations. EventViewer UI with Gantt timeline, interactive table filtering, click-to-plot drill-down, violation highlighting, and live FastSense dashboard with 2-second file polling. Console logging via eventLogger() factory function |
+| `example_event_viewer_from_file` | Event persistence workflow: detect events, auto-save to .mat with timestamped backups, open EventViewer.fromFile() with manual/auto-refresh. Simulates background detection updating the store while viewer polls for changes |
+| `example_live_pipeline` | Complete LiveEventPipeline orchestration: state-dependent thresholds adapting to machine modes, DataSourceMap for multi-sensor data feeds, IncrementalEventDetector with severity escalation, EventStore with atomic writes and backup rotation, NotificationRule-based email routing, event snapshot PNG generation, and EventViewer auto-refresh |
 
-```matlab
-% example_event_detection_live.m — Detect threshold violations as events
-% Setup three mock sensors with realistic data
-sources = {
-    MockDataSource('temperature', 65, 5, 2);
-    MockDataSource('pressure', 100, 15, 1);
-    MockDataSource('vibration', 2, 0.5, 5);
-};
+## Dashboard Engine
 
-% Configure event detection
-cfg = EventConfig();
-cfg.MinDuration = 0.5;  % Ignore violations < 0.5 seconds
-cfg.OnEventStart = eventLogger();  % Log each event to console
+| Example | Dashboard Size | Description |
+|----------|---|-------------|
+| `example_dashboard_engine` | 2×2 grid | Core DashboardEngine setup with sensor-bound FastSenseWidgets, state-dependent dynamic thresholds, JSON save/load, and programmatic widget management (setWidgetPosition, removeWidget) |
+| `example_dashboard_all_widgets` | 6×6 grid | Gallery of all 14 widget types on a 24-column grid: FastSenseWidget, NumberWidget, GaugeWidget, StatusWidget, TableWidget, TextWidget, RawAxesWidget, TimelineWidget, HeatmapWidget, BarChartWidget, HistogramWidget, ScatterWidget, ImageWidget, MultiStatusWidget. Includes state-dependent thresholds, event timelines, and sensor binding |
+| `example_dashboard_live` | 4×3 grid | DashboardEngine with live mode polling at 1 Hz. Real-time value updates, dynamic alarm logging, mode scheduling (idle/running/maintenance), EventStore integration, and "Live" toolbar toggle button |
+| `example_dashboard_groups` | 3×3 grid | GroupWidget in three modes: panel (always visible), collapsible (toggle hide/show with height restoration), and tabbed (multiple views sharing one space). Nesting of NumberWidget, GaugeWidget, StatusWidget, FastSenseWidget children |
+| `example_dashboard_info` | 2×2 grid | Dashboard with InfoFile property linking Markdown documentation (.md file). Toolbar "Info" button renders Markdown to HTML and opens in MATLAB browser, showing process diagrams and threshold tables inline |
 
-for i = 1:3
-    src = sources{i};
-    data = src.fetchNew();
-    cfg.addSensor(create_sensor(data, src.Name), data.X, data.Y);
-end
+## Disk-Backed Storage
 
-% Run detection
-events = cfg.runDetection();
+| Example | Data Size | Description |
+|---------|-----------|-------------|
+| `example_disk_storage` | 50M–500M | FastSenseDataStore with SQLite chunked storage. Covers memory mode ('memory'), automatic spillover when exceeding MemoryLimit, forced disk mode, range queries, slice reads, zoom/pan re-downsampling from disk only, and metadata column operations (addColumn, getColumn, listColumns) |
 
-% Open interactive viewer
-viewer = EventViewer(events);
-```
+## Sensor Detail & Navigator Views
 
-**Features:**
-- Mock data sources with configurable noise, drift, violations
-- EventConfig orchestration
-- Console logging callback
-- Interactive EventViewer with Gantt timeline and click-to-plot
+| Example | Description |
+|---------|-------------|
+| `example_sensor_detail` | SensorDetailPlot combining main FastSense plot (state-dependent thresholds, event shading) with interactive NavigatorOverlay (draggable zoom rect, threshold bands). Shows zoom range methods (setZoomRange, getZoomRange) |
+| `example_sensor_detail_basic` | Minimal SensorDetailPlot setup with default options (no state channels, simple thresholds) |
+| `example_sensor_detail_dashboard` | Multiple SensorDetailPlots embedded in a FastSenseGrid, each with independent navigator and shared underlying sensor data |
+| `example_sensor_detail_datetime` | SensorDetailPlot with datenum X-axis, human-readable time labels, and event highlighting around detected spikes |
+| `example_sensor_detail_dock` | Comprehensive multi-tab FastSenseDock integrating SensorDetailPlots with independent navigators alongside plain FastSense tiles, all sharing datenum time axis and cross-tab event visualization |
 
-### Event Store with Auto-Refresh
+## Widget Gallery
 
-```matlab
-% example_event_viewer_from_file.m — Persistent event storage
-% Part 1: Detect and save events
-cfg = EventConfig();
-cfg.EventFile = 'events.mat';
-cfg.MaxBackups = 5;
-for i = 1:6
-    cfg.addSensor(sensors{i}, t{i}, y{i});
-end
-events1 = cfg.runDetection();  % Auto-saves to events.mat
+| Example | Widget Type(s) | Description |
+|---------|---|-------------|
+| `example_widget_fastsense` | FastSenseWidget | All data-binding modes: Sensor-bound with auto/disabled thresholds, inline XData/YData, and state-dependent threshold rules |
+| `example_widget_number` | NumberWidget | Five configurations: Sensor binding (auto value/units/trend), custom format strings, value functions, static values, and struct-returning callbacks with trend indicators |
+| `example_widget_gauge` | GaugeWidget | Four styles (arc, donut, bar, thermometer) with Sensor binding (auto range from thresholds), ValueFcn polling, color zones, and static values |
+| `example_widget_status` | StatusWidget | Deriving alarm state from sensors (worst threshold violation), custom status functions, and static status values with color coding |
+| `example_widget_table` | TableWidget | Three modes: static alarm logs (cell arrays), dynamic system status (DataFcn callbacks), and sensor-bound recent readings. Displays threshold violations in tabular format |
+| `example_widget_barchart` | BarChartWidget | Vertical/horizontal orientations, DataFcn-sourced categorical data with labels, plain numeric arrays, and sensor-bound distributions |
+| `example_widget_heatmap` | HeatmapWidget | Temperature grid (hour-of-day vs day-of-week with 'jet'), correlation matrices ('hot'), and sensor-bound vibration data reshaped to 2D with configurable colormaps |
+| `example_widget_histogram` | HistogramWidget | Sensor-bound (with normal fit overlay) and DataFcn-sourced distributions including log-normal, bimodal, and batch cycle-time data with configurable bin counts |
+| `example_widget_scatter` | ScatterWidget | 2D scatter plots with optional third-sensor color mapping. Shows temperature vs pressure (no color), temperature vs flow (colored by vibration), and other bivariate analysis patterns |
+| `example_widget_timeline` | EventTimelineWidget | All data-source modes: static structs, Event objects, EventStore binding, callbacks, and filtered EventStore views. Gantt-style colored bars with time range sync |
+| `example_widget_text` | TextWidget | Six configurations with different alignment (left/center/right), font sizes, and content types (header, status, timestamp, alert, full-width) |
+| `example_widget_rawaxes` | RawAxesWidget | Four custom plot examples using different function signatures: @(ax), @(ax, sensor), @(ax, sensor, tRange), @(ax, tRange). Shows how arbitrary visualization logic embeds in dashboards |
+| `example_widget_image` | ImageWidget | Procedurally generated images (grayscale topography, RGB thermal map, checkerboard pattern) with ImageFcn sources, captions, and scaling modes (fit/stretch) |
+| `example_widget_multistatus` | MultiStatusWidget | Status grid for 8 sensors across three zones (ok/warning/alarm) with 'dot' and 'square' icon styles. Compact footer variant showing real-time operational status |
 
-% Part 2: Open viewer with auto-refresh
-viewer = EventViewer.fromFile('events.mat', 'AutoRefresh', true, ...
-    'RefreshInterval', 2);
+## Advanced Topics
 
-% Part 3: Simulate background updates
-timer_obj = timer('Period', 5, 'ExecutionMode', 'fixedRate', ...
-    'TimerFcn', @(~,~) update_event_file('events.mat'));
-start(timer_obj);
-```
-
----
-
-## Disk-Backed Storage for Large Datasets
-
-### Automatic Memory-to-Disk Offloading
-
-```matlab
-% example_disk_storage.m — Handle 100M+ point datasets
-fp = FastSense('StorageMode', 'auto', 'MemoryLimit', 500e6);  % 500 MB RAM
-
-% Add 50M point line (exceeds memory limit → automatic disk storage)
-x = linspace(0, 1000, 50e6);
-y = sin(x / 100) + 0.01*randn(size(x));
-fp.addLine(x, y, 'DisplayName', '50M Points');
-
-fp.addThreshold(0.5, 'Direction', 'upper', 'ShowViolations', true);
-fp.render();
-
-% Zoom operations automatically fetch only visible slice from disk
-% GPU memory remains ~0.06 MB regardless of dataset size
-```
-
-**Key behaviors:**
-- Data written to SQLite chunked database automatically
-- Only visible range loaded into memory during zoom/pan
-- Thresholds and violations computed on-disk when possible
-- Transparent to user (same API as in-memory)
-
-### Explicit Disk-Backed Sensor
-
-```matlab
-% Sensor with 100M points moved to disk
-sensor = Sensor('large_dataset');
-sensor.X = linspace(0, 1e6, 100e6);
-sensor.Y = randn(1, 100e6);  % 800 MB
-
-% Offload to disk
-sensor.toDisk();  % Creates DataStore, stores in .fpdb file
-
-% Add thresholds and plot
-sensor.addThresholdRule(struct(), 2, 'Direction', 'upper');
-sensor.resolve();
-
-fp = FastSense();
-fp.addSensor(sensor, 'ShowThresholds', true);
-fp.render();
-```
+| Example | Description |
+|---------|-------------|
+| `example_stress_test` | 5-tab FastSenseDock with 26 sensors across 5 industrial domains (vacuum chamber, motor diagnostics, environment, gas delivery) totaling ~86M points. Tests rendering performance, downsampling, threshold resolution, interactive zoom/pan at scale |
+| `example_dynamic_thresholds_100M` | 10 sensors × 100M points = 1 billion datapoints. Two state channels (numeric machine mode, string recipe phase) with 6 threshold rules per sensor activating under specific state combinations. Demonstrates resolve() at extreme scale |
 
 ---
 
-## Interactive Toolbar
-
-### Data Cursor, Crosshair, and PNG Export
-
-```matlab
-% example_toolbar.m — Full interactive controls
-fp = FastSense('Theme', 'dark');
-x = linspace(0, 100, 5e6);
-y = sin(x) + 0.1*randn(size(x));
-fp.addLine(x, y, 'DisplayName', 'Sensor');
-fp.render();
-
-% Add toolbar to figure
-toolbar = FastSenseToolbar(fp);
-toolbar.show();
-
-% User interactions:
-% - Data cursor (click) → snaps to nearest data point, displays value
-% - Crosshair (toggle) → crosshairs follow mouse, show X/Y coords
-% - Grid (toggle) → show/hide background grid
-% - Legend (toggle) → show/hide plot legend
-% - Y-auto (button) → rescale Y to data range
-% - PNG (button) → export current view as image
-% - Violations (toggle) → show/hide violation markers
-```
-
-### Datetime X-Axis
-
-```matlab
-% example_datetime.m — Human-readable dates and times
-t_datetime = datetime(2024, 1, 1) + hours(0:1000);
-x = datenum(t_datetime);  % or pass datetime directly
-y = sin(linspace(0, 2*pi, numel(x))) + 0.01*randn(size(x));
-
-fp = FastSense('Theme', 'dark');
-fp.addLine(x, y, 'DisplayName', 'Temperature');
-fp.render();
-
-toolbar = FastSenseToolbar(fp);
-% X-axis labels auto-format based on zoom level:
-% - Full range (1000 hours) → "Jan 01 00:00", "Jan 02 00:00", ...
-% - Zoomed to 1 hour → "00:00:15", "00:00:30", "00:01:00", ...
-% - Zoomed to 1 minute → "00:30:15.123", "00:30:16.456", ...
-```
-
----
-
-## Stress Tests
-
-### 100 Million Point Single Plot
-
-```matlab
-% example_100M.m — Maximum dataset size
-fp = FastSense('DeferDraw', true, 'ShowProgress', true);
-
-x = linspace(0, 1e6, 100e7);
-y = sin(x / 1e5) + 0.001*randn(size(x));
-
-tic;
-fp.addLine(x, y, 'DisplayName', '100M Points');
-fp.addThreshold(0.5, 'Direction', 'upper');
-fp.render();
-toc;
-
-fprintf('Rendered 100M points: interactive zoom/pan at 212 FPS\n');
-fprintf('Point reduction: 99.99%% (100M → ~4K on screen)\n');
-```
-
-### 26 Sensors × 60M Points in Tabbed Dock
-
-```matlab
-% example_stress_test.m — Large multi-sensor system
-dock = FastSenseDock();
-
-for tab = 1:5
-    grid = FastSenseGrid(2, 3, 'Theme', 'industrial');
+```mermaid
+graph TB
+    A["🚀 Quick Start"]
+    A --> B["example_basic<br/>10M points"]
+    A --> C["example_multi<br/>5 × 1M"]
     
-    for tile = 1:6
-        fp = grid.tile(tile);
-        sensor_idx = (tab-1)*6 + tile;
-        
-        x = linspace(0, 1000, 12e6);  % 12M points per sensor
-        y = sin(x * (sensor_idx / 20)) + 0.1*randn(size(x));
-        
-        fp.addLine(x, y, 'DisplayName', sprintf('Sensor %d', sensor_idx));
-        fp.addThreshold(0.8, 'Direction', 'upper', 'ShowViolations', true);
-        
-        grid.setTileTitle(tile, sprintf('Sensor %d', sensor_idx));
-    end
+    B --> D["Layouts"]
+    C --> D
     
-    grid.renderAll();
-    dock.addTab(grid, sprintf('Tab %d', tab));
-end
-
-fprintf('Total: 60M points across 26 sensors\n');
-fprintf('Rendering and zoom performance: sub-5ms per frame\n');
+    D --> E["example_dashboard<br/>2×2 grid"]
+    D --> F["example_dock<br/>5 tabs"]
+    D --> G["example_linked<br/>3 linked subplots"]
+    
+    E --> H["Sensors & Thresholds"]
+    F --> H
+    
+    H --> I["example_sensor_static<br/>Unconditional limits"]
+    H --> J["example_sensor_threshold<br/>State-dependent rules"]
+    
+    I --> K["Event Detection"]
+    J --> K
+    
+    K --> L["example_event_detection_live<br/>Live pipeline"]
+    K --> M["example_event_viewer_from_file<br/>Persistence"]
+    
+    L --> N["Advanced"]
+    M --> N
+    
+    N --> O["example_stress_test<br/>86M points"]
+    N --> P["example_100M<br/>Extreme scale"]
+    N --> Q["example_disk_storage<br/>500M+ points"]
+    
+    style A fill:#4CAF50,color:#fff
+    style B fill:#2196F3,color:#fff
+    style C fill:#2196F3,color:#fff
+    style H fill:#FF9800,color:#fff
+    style K fill:#f44336,color:#fff
+    style N fill:#9C27B0,color:#fff
 ```
 
----
+## Benchmarks
 
-## Advanced Patterns
-
-### Linked Multi-Sensor Dashboard
-
-```matlab
-% example_linked.m — Synchronized zoom across subplots
-fp1 = FastSense('LinkGroup', 'system1');
-fp2 = FastSense('LinkGroup', 'system1');
-fp3 = FastSense('LinkGroup', 'system1');
-
-x = linspace(0, 200, 5e6);
-
-% Pressure (2 columns)
-ax1 = subplot(2, 3, [1 4]);
-fp1.ParentAxes = ax1;
-fp1.addLine(x, 100 + 20*sin(x/50) + 2*randn(size(x)));
-fp1.addThreshold(120, 'Direction', 'upper');
-fp1.render();
-title('Pressure');
-
-% Temperature (1 column)
-ax2 = subplot(2, 3, 2);
-fp2.ParentAxes = ax2;
-fp2.addLine(x, 70 + 10*cos(x/40) + 1*randn(size(x)));
-fp2.addThreshold(80, 'Direction', 'upper');
-fp2.render();
-title('Temperature');
-
-% Vibration (1 column)
-ax3 = subplot(2, 3, 3);
-fp3.ParentAxes = ax3;
-fp3.addLine(x, 5*randn(size(x)));
-fp3.addThreshold(10, 'Direction', 'upper');
-fp3.render();
-title('Vibration');
-
-% Zoom any one → all three auto-sync
-```
-
-### Live Data with Auto-Refresh
-
-```matlab
-% example_event_detection_live.m excerpt — Live mode
-fp = FastSense('Theme', 'dark');
-fp.addLine(x, y, 'DisplayName', 'Live Sensor');
-fp.addThreshold(0.8, 'Direction', 'upper', 'ShowViolations', true);
-fp.render();
-
-% Configure live polling
-fp.LiveMatFile = 'sensor_data.mat';  % .mat file updated by background process
-fp.LiveInterval = 1;  % Poll every 1 second
-fp.ViewMode = 'follow';  % Auto-scroll to end
-
-% Start polling (blocking loop in Octave; timer in MATLAB)
-fp.startLive();
-```
-
----
+| Script | Measurement |
+|--------|------------|
+| `benchmark` | Render time, zoom latency, memory footprint: FastSense vs MATLAB plot() across 10K–500M points |
+| `benchmark_zoom` | Per-frame zoom latency with getframe() GPU flush, p95 percentile calculation, effective FPS |
+| `benchmark_features` | Rendering overhead of visual features (bands, shading, fills, markers, themes, dashboards) across 10K–10M scales |
+| `benchmark_resolve` | Sensor.resolve() performance: naive O(N×R) vs optimized segment-based approach. Speedup factors for 10K–100M points |
+| `benchmark_resolve_stress` | Extreme-scale stress test: 500M points, 2 state channels, ~5000 transitions each, 10K segment boundaries |
+| `benchmark_datastore` | SQLite DataStore performance: write time, range query latency, slice read speed, disk footprint, memory efficiency vs .mat files |
+| `benchmark_memory` | RAM scaling and performance differences: in-memory vs disk-backed sensors, toDisk/toMemory timing, resolve() with mixed backends |
 
 ## See Also
 
-- **[[Getting-Started]]** — Step-by-step tutorial for new users
-- **[[Performance]]** — Benchmark results and performance tuning
-- **[[API-Reference:-FastSense]]** — Complete FastSense API documentation
-- **[[Dashboard-Engine-Guide]]** — DashboardEngine and widget system
+- [[Getting-Started]] — 14-step interactive tutorial
+- [[Performance]] — Benchmark results and tuning guidelines
+- [[API-Reference:-FastSense]] — Complete property and method reference
+- [[Live-Mode-Guide]] — Real-time data streaming and file polling
+- [[Dashboard-Engine-Guide]] — Widget-based UI system

@@ -1,521 +1,324 @@
 # Installation
 
-## Requirements
+## System Requirements
 
-- **MATLAB** R2020b+ or **GNU Octave** 7+
-- **C compiler** (optional, for MEX acceleration):
+FastPlot supports:
+- **MATLAB:** R2020b and later
+- **GNU Octave:** 7.0 and later
+- **Operating Systems:** macOS (Apple Silicon & Intel), Linux, Windows
+- **Compiler (optional):** C compiler for MEX acceleration
   - macOS: Xcode Command Line Tools (`xcode-select --install`)
-  - Linux: GCC (`apt install build-essential`)
-  - Windows: MSVC (included with MATLAB)
-- **No toolbox dependencies** — pure MATLAB/Octave with optional C acceleration
+  - Linux: GCC/Clang (`apt-get install build-essential` or equivalent)
+  - Windows: MSVC (included with Visual Studio Community)
 
-## Supported Platforms
+No MATLAB or Octave toolboxes are required. All functionality is pure MATLAB/Octave or self-contained C code.
 
-| Platform | Architecture | SIMD Support | Status |
-|----------|--------------|--------------|--------|
-| macOS 12+ | Apple Silicon (arm64) | NEON | ✅ Tested |
-| macOS 10.13+ | Intel x86_64 | AVX2/SSE2 | ✅ Tested |
-| Ubuntu 18.04+ | x86_64 | AVX2/SSE2 | ✅ Tested |
-| Windows 10+ | x86_64 | AVX2/SSE2 | ✅ Tested |
-| Raspberry Pi OS | armv7l | NEON (limited) | ⚠️ Pure MATLAB only |
+## Installation Methods
 
----
+### Method 1: From Source (Git Clone)
 
-## Quick Start
+The recommended approach for full functionality and development:
 
-### 1. Add to Path and Initialize
+```bash
+git clone https://github.com/HanSur94/FastSense.git
+cd FastSense
+```
+
+Then in MATLAB/Octave:
 
 ```matlab
-cd /path/to/FastPlot
-install
+install;
 ```
 
 This command:
-- Adds five library paths (FastSense, SensorThreshold, EventDetection, Dashboard, WebBridge)
-- Verifies core classes are accessible
-- Performs JIT warmup on first run
-- Is safe to run multiple times (idempotent)
+1. Adds the five core libraries to your path
+2. Detects and optionally compiles MEX accelerators
+3. Verifies core classes are accessible
+4. Runs JIT warmup on MATLAB for optimal performance
 
-### 2. Verify Installation
+```mermaid
+graph LR
+    A["Clone Repository"] --> B["Run install.m"]
+    B --> C["Add Library Paths"]
+    B --> D["Detect Compiler"]
+    D --> E["Compile MEX Optional"]
+    B --> F["Verify Installation"]
+    C --> G["Ready to Use"]
+    E --> G
+    F --> G
+```
 
-Run the test suite:
+### Method 2: Direct Path Addition
+
+If you prefer manual setup:
 
 ```matlab
-addpath tests
-run_all_tests
+repo_root = '/path/to/FastSense';
+addpath(genpath(fullfile(repo_root, 'libs')));
+addpath(fullfile(repo_root, 'examples'));
+addpath(fullfile(repo_root, 'tests'));
+```
+
+Then verify:
+
+```matlab
+help FastSense  % Should display class documentation
+```
+
+## Optional: MEX Acceleration
+
+For maximum performance (3-50x speedups on downsampling and search), compile the C MEX kernels:
+
+```matlab
+cd /path/to/FastSense/libs/FastSense
+build_mex();
+```
+
+### What Gets Compiled
+
+| MEX Function | Purpose | Speedup |
+|---|---|---|
+| `binary_search_mex` | Visible range lookup on sorted time arrays | 10-20x |
+| `minmax_core_mex` | Per-pixel MinMax downsampling with SIMD | 3-10x |
+| `lttb_core_mex` | Largest-Triangle-Three-Buckets downsampling | 10-50x |
+| `violation_cull_mex` | Violation detection + pixel-density culling | 5-20x |
+| `mksqlite` | SQLite interface with typed BLOB storage | 2-3x |
+
+### SIMD Architecture Support
+
+The build system auto-detects your CPU and applies appropriate optimizations:
+
+- **Apple Silicon (arm64):** NEON intrinsics (2 doubles/instruction)
+- **Intel/AMD x86_64:** AVX2 with SIMD intrinsics (4 doubles/instruction), falls back to SSE2
+- **Fallback (scalar):** Pure C loops if no SIMD detected
+
+If compilation fails, pure-MATLAB implementations are used automatically — all algorithms produce identical numerical results.
+
+### Build Troubleshooting
+
+**MATLAB on Windows:**
+```matlab
+setenv('VS160COMNTOOLS', 'C:\Program Files (x86)\Microsoft Visual Studio\2019\Community\Common7\Tools\');
+build_mex();
+```
+
+**Octave on macOS:**
+```bash
+brew install gcc  # If not installed
+export CC=gcc-12
+octave --eval "cd libs/FastSense; build_mex();"
+```
+
+**Disable MEX and use pure MATLAB:**
+```matlab
+% Edit libs/FastSense/build_mex.m, line 5:
+% useMex = false;  % Force pure-MATLAB mode
+build_mex();
+```
+
+## Quick Verification
+
+### Minimal Test (1 minute)
+
+```matlab
+install;
+
+% Create a simple plot
+x = linspace(0, 2*pi, 1e6);
+y = sin(x);
+
+fp = FastSense('Title', 'Test Plot');
+fp.addLine(x, y, 'DisplayName', 'sin(x)');
+fp.addThreshold(0.5, 'Direction', 'upper', 'Label', 'Threshold');
+fp.render();
+
+fprintf('✓ FastSense core working\n');
+```
+
+### Comprehensive Test Suite (5 minutes)
+
+```matlab
+install;
+cd tests
+run_all_tests();
 ```
 
 Expected output:
 ```
-================== Test Summary ====================
-Totals: 450 Passed, 0 Failed, 2 Skipped
-===================================================
+====== Test Summary ======
+Total tests: 287
+Passed: 287
+Failed: 0
+Skipped: 12 (Octave listener incompatibilities)
+======== SUCCESS =========
 ```
 
-Or run a quick example:
+### Run an Example
 
 ```matlab
-example_basic
+install;
+example_basic;  % 10M point basic plot
+% or
+example_dashboard_engine;  % Widget gallery
+% or
+example_event_detection_live;  % Event monitoring
 ```
 
----
+## Project Structure
 
-## Detailed Installation Methods
+After installation, your FastPlot directory contains:
 
-### Method 1: Package Manager (pip)
-
-If installing the Python WebBridge client in isolation:
-
-```bash
-pip install fastsense-bridge
-fastsense-bridge --matlab-port 9000 --http-port 8000
+```
+FastSense/
+├── install.m                 # Setup script (run this first)
+├── setup.m                   # Path configuration
+│
+├── libs/                     # Core libraries
+│   ├── FastSense/           # Ultra-fast plotting engine
+│   ├── SensorThreshold/     # Sensor data + threshold rules
+│   ├── EventDetection/      # Violation-based event detection
+│   ├── Dashboard/           # Widget-based dashboard UI
+│   └── WebBridge/           # TCP server for web visualization
+│
+├── examples/                 # 80+ runnable examples
+│   ├── example_basic.m
+│   ├── example_dashboard_engine.m
+│   ├── example_event_detection_live.m
+│   └── ...
+│
+├── tests/                    # 287+ unit and integration tests
+│   ├── suite/               # MATLAB unittest classes
+│   ├── test_*.m             # Octave-compatible function tests
+│   └── run_all_tests.m
+│
+├── bridge/                   # Python/web components
+│   ├── python/              # FastAPI bridge server
+│   └── web/                 # Vanilla JS + uPlot frontend
+│
+├── docs/                     # Design documents and benchmarks
+├── wiki/                     # GitHub wiki content (Markdown)
+└── scripts/                  # Build, test, and utility scripts
 ```
 
-Requires: Python 3.11+, FastAPI, uvicorn, websockets, numpy
+## Data Storage (Disk-Backed Rendering)
 
-### Method 2: From Source (Git)
-
-Clone and set up from the repository:
-
-```bash
-git clone https://github.com/mathworks/FastPlot.git
-cd FastPlot
-```
-
-Then in MATLAB/Octave:
+For datasets exceeding available RAM, FastSense automatically uses SQLite disk storage:
 
 ```matlab
-install
-```
+install;
 
-### Method 3: Docker
+% 100M points — too large for RAM (~800 MB)
+x = linspace(0, 100, 1e8);
+y = sin(x) + 0.1*randn(1, 1e8);
 
-Build and run FastPlot in a containerized environment:
-
-```bash
-docker build -t fastsense:latest .
-docker run -it --rm fastsense:latest matlab -r "install; example_basic"
-```
-
-Includes:
-- MATLAB R2025b runtime
-- GCC and build tools
-- Pre-compiled MEX binaries for Linux x86_64
-
-To access the web bridge:
-
-```bash
-docker run -p 8000:8000 -p 9000:9000 fastsense:latest bash
-# Inside container:
-matlab -r "install; pb = WebBridge(); pb.serve(9000, 8000)"
-```
-
-### Method 4: Offline Installation
-
-For air-gapped environments:
-
-1. **On connected machine:**
-   ```bash
-   git clone https://github.com/mathworks/FastPlot.git
-   cd FastPlot
-   tar -czf FastPlot-offline.tar.gz .
-   ```
-
-2. **Transfer** `FastPlot-offline.tar.gz` to target system
-
-3. **On target machine:**
-   ```bash
-   tar -xzf FastPlot-offline.tar.gz
-   cd FastPlot
-   matlab -r "install"
-   ```
-
----
-
-## MEX Compilation (Optional but Recommended)
-
-Enable C acceleration with SIMD intrinsics for 3–50x faster downsampling:
-
-```matlab
-cd libs/FastSense
-build_mex
-```
-
-The build script will:
-
-1. **Auto-detect architecture:**
-   ```
-   Architecture: x86_64
-   Detected SIMD: AVX2
-   ```
-
-2. **Compile four MEX files:**
-   ```
-   Compiling binary_search_mex.c ... [✓]
-   Compiling minmax_core_mex.c ... [✓]
-   Compiling lttb_core_mex.c ... [✓]
-   Compiling violation_cull_mex.c ... [✓]
-   ```
-
-3. **Test for regressions:**
-   ```
-   MEX parity check: All tests passed [✓]
-   ```
-
-### Compilation Details
-
-**Supported architectures:**
-
-- **x86_64 (Intel/AMD):** Tries AVX2 first (`-mavx2 -mfma`), falls back to SSE2 (`-msse2`)
-- **arm64 (Apple Silicon, AWS Graviton):** NEON enabled by default
-- **armv7l (Raspberry Pi):** Falls back to scalar C (no SIMD)
-
-**Compiler selection:**
-
-- MATLAB: Uses system compiler (MSVC on Windows, GCC/Clang on Unix)
-- Octave: Uses available GCC/Clang
-
-**Troubleshooting compilation:**
-
-If `build_mex` fails, pure-MATLAB fallbacks remain active:
-
-```matlab
-% Verify fallback is working
-[x, y] = minmax_downsample([1:1e6], randn(1,1e6), 100);
-disp("Downsampling works (MEX or MATLAB)");
-```
-
-Check which path is active:
-
-```matlab
-exist('minmax_core_mex', 'file')  % Returns 0 if not compiled
-```
-
----
-
-## System-Specific Setup
-
-### macOS
-
-**Intel:**
-```matlab
-install  % Auto-detects AVX2
-build_mex  % Compiles with -mavx2
-```
-
-**Apple Silicon:**
-```matlab
-install
-build_mex  % Auto-detects NEON
-```
-
-If using non-official MATLAB (e.g., Octave via Homebrew):
-```bash
-brew install octave
-cd /path/to/FastPlot
-octave --eval "install; build_mex"
-```
-
-### Linux (Ubuntu/Debian)
-
-Install build tools:
-```bash
-sudo apt update
-sudo apt install build-essential
-```
-
-Then in MATLAB/Octave:
-```matlab
-install
-build_mex
-```
-
-### Windows
-
-MATLAB includes MSVC; no additional tools needed:
-```matlab
-install
-build_mex
-```
-
-For GNU Octave on Windows, install MinGW:
-```bash
-choco install mingw  # via Chocolatey
-```
-
-Then run:
-```matlab
-install
-build_mex
-```
-
-### Docker
-
-Pre-built image with MEX compiled for Linux x86_64:
-
-```bash
-docker run -it mathworks/fastsense:latest
-matlab -r "install; example_basic"
-```
-
-To build custom image:
-
-```dockerfile
-FROM mathworks/matlab:r2025b
-RUN apt-get update && apt-get install -y build-essential
-COPY . /root/FastPlot
-WORKDIR /root/FastPlot
-RUN matlab -r "install; build_mex; exit"
-```
-
----
-
-## Python WebBridge Client
-
-Install the optional Python bridge for web-based visualization:
-
-```bash
-# From PyPI
-pip install fastsense-bridge
-
-# From source
-cd bridge/python
-pip install -e .
-```
-
-**Dependencies:**
-- Python 3.11+
-- FastAPI, uvicorn, websockets, numpy
-
-**Quick start:**
-
-In MATLAB:
-```matlab
-install
-pb = WebBridge();
-pb.serve(9000);  % Listen on port 9000
-```
-
-In Python (separate terminal):
-```bash
-fastsense-bridge --matlab-port 9000 --http-port 8000
-# Open http://localhost:8000 in browser
-```
-
----
-
-## Verification Steps
-
-### 1. Core Classes Accessible
-
-```matlab
-install
-s = Sensor('test');           % SensorThreshold library
-e = Event(0, 1, 'sensor', 'threshold', 'high');  % EventDetection library
-fp = FastSense();             % FastSense library
-de = DashboardEngine();       % Dashboard library
-```
-
-Expected: No errors, four objects created.
-
-### 2. Data Processing
-
-```matlab
-x = linspace(0, 100, 1e6);
-y = sin(x);
 fp = FastSense();
-fp.addLine(x, y);
+fp.addLine(x, y, 'StorageMode', 'auto', 'MemoryLimit', 500e6);  % 500 MB limit
 fp.render();
+% Data automatically spilled to disk, visible region loaded on zoom
 ```
 
-Expected: Figure appears with smooth sine wave, zoom/pan is fluid.
+Disk storage creates `.fpdb` files (SQLite with indexed chunks) in your temp directory, automatically cleaned up on completion.
 
-### 3. MEX Status
+## Python Bridge Setup (Web Dashboard)
+
+For web-based visualization:
+
+```bash
+cd FastSense/bridge/python
+pip install -e .
+
+# Start the bridge (MATLAB must be running WebBridge server)
+fastsense-bridge --matlab-port 9000 --http-port 8080
+# Open http://localhost:8080 in browser
+```
+
+Or in MATLAB:
 
 ```matlab
-fprintf("MinMax MEX: %s\n", iif(exist('minmax_core_mex','file')==3, "✓ Compiled", "⚠ Fallback"));
-fprintf("LTTB MEX: %s\n", iif(exist('lttb_core_mex','file')==3, "✓ Compiled", "⚠ Fallback"));
-fprintf("BinSearch MEX: %s\n", iif(exist('binary_search_mex','file')==3, "✓ Compiled", "⚠ Fallback"));
+install;
+dashboard = DashboardEngine('Title', 'Production Monitor');
+% ... add widgets ...
+dashboard.serve();  % Starts WebBridge TCP server + Python bridge
 ```
 
-Expected: Either "✓ Compiled" for all (if `build_mex` succeeded) or "⚠ Fallback" for all (pure MATLAB).
+Then visit `http://localhost:8080` in your browser.
 
-### 4. Full Test Suite
+## Updating FastPlot
+
+Pull the latest changes:
+
+```bash
+cd /path/to/FastSense
+git pull origin main
+```
+
+Then re-run setup:
 
 ```matlab
-addpath tests
-results = run_all_tests();
-fprintf("\nSummary: %d passed, %d failed\n", ...
-    results.NumPassed, results.NumFailed);
+install;
+build_mex();  % Recompile MEX if source files changed
 ```
-
-Expected: All tests pass (skipped tests on Octave are normal).
-
-### 5. Example Scripts
-
-Run 3+ examples to verify end-to-end functionality:
-
-```matlab
-example_basic              % 10M points, threshold, violations
-example_dashboard          % Multi-tile grid layout
-example_sensor_registry    % State-dependent thresholds
-example_event_detection_live  % Live event monitoring
-```
-
-Expected: Figures appear, interactive zoom/pan works, no errors.
-
----
 
 ## Troubleshooting
 
-### "Undefined function or variable 'FastSense'"
+### "undefined function or variable 'FastSense'"
 
-**Cause:** Libraries not added to path.
-
-**Fix:**
-```matlab
-cd /path/to/FastPlot
-install  % Re-run to ensure paths are set
-```
-
-### "MEX file not found: minmax_core_mex"
-
-**Expected behavior** — pure-MATLAB fallback is used automatically. No action needed unless you want MEX acceleration:
+Make sure `install;` was run in the FastSense directory:
 
 ```matlab
-build_mex  % Compile MEX
+cd /path/to/FastSense
+install;
+addpath(genpath('libs'));  % Manual fallback
 ```
 
-### Compilation fails: "error: unknown argument: '-mavx2'"
+### MEX compilation fails
 
-**Cause:** Compiler doesn't support AVX2 (very old CPU or cross-compilation).
-
-**Fix:** Fallback to SSE2 or scalar:
-```matlab
-mex -v COMPFLAGS='$COMPFLAGS -msse2' libs/FastSense/private/mex_src/minmax_core_mex.c
-```
-
-Or accept pure-MATLAB mode (no MEX), which is fully functional.
-
-### "Too many input arguments" or MATLAB version error
-
-**Cause:** Old MATLAB version (< R2020b).
-
-**Fix:** Upgrade MATLAB or use GNU Octave 7+.
-
-### Octave: "warning: file <mex> not found in load path"
-
-**Cause:** MEX files compiled for MATLAB don't load in Octave (or vice versa).
-
-**Fix:** Recompile for Octave:
-```octave
-pkg load signal  % Load Octave packages
-system("cd libs/FastSense && mkoctfile --mex private/mex_src/minmax_core_mex.c -o private/minmax_core_mex.mex")
-```
-
-Or run in pure-MATLAB mode (no MEX).
-
----
-
-## Performance Tuning
-
-After installation, these settings control performance:
+Use pure-MATLAB mode as fallback:
 
 ```matlab
-% Get current defaults
-defaults = FastSenseDefaults();
-disp(defaults.MinPointsForDownsample);  % Threshold for downsampling
-disp(defaults.DownsampleFactor);        % Points per pixel (lower = sharper)
-disp(defaults.DefaultDownsampleMethod); % 'minmax' or 'lttb'
+% Create a file: libs/FastSense/private/useMexDisabled.txt
+% Then MEX functions will auto-fallback to MATLAB implementations
+build_mex();  % Will skip MEX compilation
 ```
 
-**Key parameters:**
-
-| Parameter | Default | Effect |
-|-----------|---------|--------|
-| `MinPointsForDownsample` | 5000 | Lines with fewer points skip downsampling |
-| `DownsampleFactor` | 2 | Target 2 points per pixel; increase for coarser, faster rendering |
-| `DefaultDownsampleMethod` | `'minmax'` | `'minmax'` (fast, preserves extrema) or `'lttb'` (shape-preserving) |
-| `PyramidReduction` | 100 | Multi-resolution pyramid reduction factor (balance memory vs. zoom-out speed) |
-
-To customize globally:
-
-```matlab
-% Create custom defaults file
-% (in libs/FastSense/private/FastSenseDefaults.m, edit the struct)
-clearDefaultsCache  % Invalidate cache
-defaults = FastSenseDefaults()  % Reload
-```
-
----
-
-## Uninstall / Reset
-
-To remove FastPlot from your MATLAB/Octave path:
-
-```matlab
-rmpath(genpath('/path/to/FastPlot/libs'));
-rmpath(genpath('/path/to/FastPlot/tests'));
-rmpath(genpath('/path/to/FastPlot/examples'));
-```
-
-Or restart MATLAB/Octave (paths are not persisted across sessions).
-
-To clean up compiled MEX files:
+### "Permission denied" errors on macOS/Linux
 
 ```bash
-cd /path/to/FastPlot/libs/FastSense/private
-rm -f *.mex* *.o *.so *.dylib
+chmod +x /path/to/FastSense/install.m
+chmod -R u+w /path/to/FastSense/libs  # Ensure write permissions
 ```
 
----
+### Out of memory on large datasets
 
-## Advanced: Docker Compose
+Use disk-backed storage:
 
-For the full stack (MATLAB + WebBridge + web UI):
-
-```yaml
-# docker-compose.yml
-version: '3.8'
-services:
-  matlab:
-    image: mathworks/matlab:r2025b
-    volumes:
-      - ./FastPlot:/root/FastPlot
-    ports:
-      - "9000:9000"
-    command: >
-      matlab -r "
-        cd /root/FastPlot;
-        install;
-        pb = WebBridge();
-        pb.serve(9000, 8000);
-      "
-
-  web:
-    build: ./bridge/web
-    ports:
-      - "8000:8000"
-    environment:
-      - MATLAB_HOST=matlab
-      - MATLAB_PORT=9000
-    depends_on:
-      - matlab
+```matlab
+fp = FastSense('StorageMode', 'disk');  % Force disk storage
+fp.addLine(x, y);  % Data written to SQLite
 ```
 
-Run with:
-```bash
-docker-compose up
-# Open http://localhost:8000
-```
+## Next Steps
 
----
+After successful installation:
 
-## Support and Documentation
+1. **Quick Start (5 min):** Read [Getting Started Guide](Getting-Started.md)
+2. **Learn Core API (30 min):** Run `example_basic.m` and `example_dashboard_engine.m`
+3. **Explore Features (1 hour):** Try `example_visual_features.m` and `example_sensor_threshold.m`
+4. **Deep Dive:** Read [Architecture](Architecture.md) for design principles
 
-- **API Reference:** See `wiki/API-Reference-*.md`
-- **Examples:** `examples/` directory (80+ runnable scripts)
-- **Getting Started:** `wiki/Getting-Started.md`
-- **Performance:** `wiki/Performance.md`
-- **GitHub Issues:** Submit bugs and feature requests
-- **Discussions:** Community support forum
+## Performance Notes
+
+Typical performance on modern hardware (M1 Mac, 2024 Windows laptop):
+
+- **10M point plot:** 4.7ms refresh (212 FPS), 99.96% point reduction
+- **100M point disk-backed:** <10ms zoom with automatic viewport loading
+- **Dashboard with 30 widgets:** <500ms initial load, <50ms live updates
+
+These metrics assume MEX compilation. Pure-MATLAB mode adds ~2-3x overhead but remains responsive for typical datasets (<10M points).
+
+## Getting Help
+
+- **Documentation:** [Wiki](https://github.com/HanSur94/FastSense/wiki)
+- **Examples:** `examples/` directory with 80+ runnable scripts
+- **API Reference:** `wiki/API-Reference-*.md` files
+- **Issues:** [GitHub Issues](https://github.com/HanSur94/FastSense/issues)

@@ -2,587 +2,540 @@
 
 ## Overview
 
-FastPlot is a highly configurable system with multiple layers of customization. This page documents every configuration option available across the five libraries: **FastSense**, **SensorThreshold**, **EventDetection**, **Dashboard**, and **WebBridge**.
+This page documents all configuration options available in the FastSense project. Options can be specified via:
+- Configuration structs passed at object construction
+- Name-value pair arguments
+- Environment variables (where supported)
+- Global defaults via `FastSenseDefaults`
 
 ---
 
-## Configuration Layers
+## FastSense Core Configuration
 
-```mermaid
-graph TD
-    A["Global Defaults<br/>(FastSenseDefaults)"]
-    B["Figure/Grid Level<br/>(Theme, Layout)"]
-    C["Widget Level<br/>(Per-tile overrides)"]
-    D["Line/Sensor Level<br/>(DisplayName, Color)"]
-    E["Runtime Parameters<br/>(View modes, Limits)"]
-    
-    A --> B
-    B --> C
-    C --> D
-    D --> E
-```
+### FastSense Class Properties
 
-Configuration is applied hierarchically, with lower levels overriding higher levels.
+| Key | Type | Default | Description | Env Variable |
+|-----|------|---------|-------------|--------------|
+| `XType` | `'numeric'` \| `'datenum'` | `'numeric'` | X-axis type: numeric values or datenum timestamps for datetime formatting | `FASTSENSE_XTYPE` |
+| `DownsampleFactor` | double | `1.0` | Global downsampling reduction ratio; >1 applies extra aggressive downsampling | `FASTSENSE_DOWNSAMPLE_FACTOR` |
+| `DownsampleMethod` | `'minmax'` \| `'lttb'` | `'minmax'` | Algorithm for dynamic point reduction: MinMax (preserves extrema) or LTTB (visual shape) | `FASTSENSE_DOWNSAMPLE_METHOD` |
+| `DeferDraw` | logical | `false` | If `true`, skip `drawnow()` calls; caller must manage `drawnow()` explicitly for headless workflows | `FASTSENSE_DEFER_DRAW` |
+| `ShowProgress` | logical | `true` | Display `ConsoleProgressBar` during data loading and processing operations | `FASTSENSE_SHOW_PROGRESS` |
+| `StorageMode` | `'auto'` \| `'memory'` \| `'disk'` | `'auto'` | Memory management: auto (switch to disk >500MB), force memory, or force disk | `FASTSENSE_STORAGE_MODE` |
+| `MemoryLimit` | double | `5e8` | Threshold in bytes for auto disk-spillover (default 500 MB); ignored if `StorageMode` is explicit | `FASTSENSE_MEMORY_LIMIT` |
+| `PyramidReduction` | double | `100` | Pyramid level reduction factor per level; higher = coarser zoom-out performance | `FASTSENSE_PYRAMID_REDUCTION` |
+| `Theme` | struct \| char | `'default'` | Theme configuration: preset name or custom struct from `FastSenseTheme()` | `FASTSENSE_THEME` |
+| `GridVisible` | logical | `false` | Show grid lines on axes | `FASTSENSE_GRID_VISIBLE` |
+| `LegendVisible` | logical | `false` | Show legend panel with line names and colors | `FASTSENSE_LEGEND_VISIBLE` |
+| `LinkGroup` | char | `''` | Group name for linked zoom/pan across multiple FastSense instances | `FASTSENSE_LINK_GROUP` |
+| `ViewMode` | `'normal'` \| `'follow'` \| `'reset'` | `'normal'` | X-axis behavior in live mode: preserve zoom, auto-follow new data, or reset to full range | `FASTSENSE_VIEW_MODE` |
+| `LiveInterval` | double | `1.0` | Polling interval in seconds for live `.mat` file updates | `FASTSENSE_LIVE_INTERVAL` |
+| `ViolationsVisible` | logical | `true` | Show/hide threshold violation marker dots on the plot | `FASTSENSE_VIOLATIONS_VISIBLE` |
 
 ---
 
-## FastSense Configuration
+## FastSenseDefaults Configuration
 
-### Global Defaults (`FastSenseDefaults`)
+The `FastSenseDefaults()` function returns a struct with global configuration defaults. Call `clearDefaultsCache()` to reload from disk.
 
-**Type:** Function returning a configuration struct
-
-**Location:** `libs/FastSense/FastSenseDefaults.m`
-
-**Key Options:**
-
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| `DefaultTheme` | char | `'default'` | Theme preset name ('default', 'dark', 'light', 'industrial', 'scientific', 'ocean') |
-| `DefaultDownsampleMethod` | char | `'minmax'` | Default downsampling algorithm ('minmax' or 'lttb') |
-| `MinPointsForDownsample` | double | `5000` | Disable downsampling below this point count |
-| `DownsampleFactor` | double | `2` | Target points per pixel (min + max for MinMax) |
-| `PyramidReduction` | double | `100` | Reduction factor per pyramid level |
-| `DefaultStorageMode` | char | `'auto'` | Initial storage mode ('auto', 'memory', 'disk') |
-| `MemoryLimitMB` | double | `500` | Threshold for auto disk-backing (megabytes) |
-| `DashboardPadding` | double | `[10 10 10 10]` | Figure padding [left top right bottom] in pixels |
-| `TilePadding` | double | `5` | Space between tiles in pixels |
-| `TabBarHeight` | double | `30` | Height of tab bar in FastSenseDock (pixels) |
-| `NavigatorHeight` | double | `80` | Height of navigator strip in SensorDetailPlot (pixels) |
-| `LivePollIntervalMs` | double | `500` | File polling interval for live mode (milliseconds) |
-| `GridAlpha` | double | `0.15` | Grid line transparency (0–1) |
-| `GridStyle` | char | `':'` | Grid line style (':', '--', '-', '-.') |
-
-**Environment Variable Override:**
-
-Prefix key with `FASTSENSE_`:
-
-```bash
-export FASTSENSE_DefaultTheme=dark
-export FASTSENSE_MemoryLimitMB=2000
-export FASTSENSE_LivePollIntervalMs=1000
-```
-
-**Access in Code:**
+### Default Settings Structure
 
 ```matlab
 defaults = FastSenseDefaults();
-theme_name = defaults.DefaultTheme;
+defaults.Theme                  % char: default preset ('default', 'dark', 'light', 'industrial', 'scientific', 'ocean')
+defaults.ColorPalette           % char: color set ('vibrant', 'muted', 'colorblind')
+defaults.DownsampleFactor       % double: default reduction ratio
+defaults.DownsampleMethod       % char: 'minmax' or 'lttb'
+defaults.PyramidReduction       % double: multi-level downsampling factor
+defaults.GridVisible            % logical: grid on/off
+defaults.LegendVisible          % logical: legend on/off
+defaults.LiveInterval           % double: polling interval (seconds)
+defaults.LiveViewMode           % char: 'normal', 'follow', or 'reset'
+defaults.StorageMode            % char: 'auto', 'memory', or 'disk'
+defaults.MemoryLimit            % double: threshold for disk spillover
+defaults.ConsoleProgressBar     % logical: show progress bars
+defaults.ShowProgressInLiveMode % logical: verbose live-mode status
 ```
 
-**Reset to Defaults:**
+### Custom Defaults File Location
+
+Place a `fastsense_defaults.m` file in a `+fastsense` package directory on the MATLAB path:
 
 ```matlab
-clearDefaultsCache();  % Clears persistent cache
+% +fastsense/fastsense_defaults.m
+function d = fastsense_defaults()
+    d = struct();
+    d.Theme = 'dark';
+    d.ColorPalette = 'colorblind';
+    d.DownsampleFactor = 1.5;
+    d.LiveInterval = 0.5;
+end
 ```
+
+The loader checks this path before falling back to built-in defaults.
 
 ---
 
-### FastSense Constructor Options
+## FastSenseTheme Configuration
 
-**Type:** Name-value pairs in `FastSense()` constructor
+### Theme Preset Names
 
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `Parent` | axes handle | `[]` | Target axes (empty = create new figure/axes) |
-| `LinkGroup` | char | `''` | String ID for linked zoom/pan across multiple FastSense instances |
-| `Theme` | char or struct | `'default'` | Theme name or custom theme struct from `FastSenseTheme()` |
-| `StorageMode` | char | `'auto'` | Storage for data ('auto', 'memory', 'disk') |
-| `MemoryLimit` | double | `500` | Memory threshold in MB for auto disk-backing |
-| `DeferDraw` | logical | `false` | Skip `drawnow` during batch operations (e.g., multiple `addLine()` calls) |
-| `ShowProgress` | logical | `true` | Display progress bar during long operations |
+| Preset | Description | Best For |
+|--------|-------------|----------|
+| `'default'` | Light background, dark text, blue/green/red lines | General use, presentations |
+| `'dark'` | Dark background, light text, vibrant lines | Night monitoring, eye comfort |
+| `'light'` | White background, black text, muted lines | Printing, formal reports |
+| `'industrial'` | Gray background, safety colors (yellow, red, orange) | Industrial control rooms |
+| `'scientific'` | White/light background, publication-ready colors | Academic papers, publications |
+| `'ocean'` | Blue background, cyan/teal lines, white text | Aesthetic dashboards, web |
 
-**Example:**
+### Theme Property Structure
+
+Each theme struct contains:
 
 ```matlab
-fp = FastSense('Parent', ax, 'LinkGroup', 'sensors', 'Theme', 'dark', 'StorageMode', 'disk');
+theme = FastSenseTheme('dark');
+
+% Figure/axes properties
+theme.FigureColor               % 1x3 RGB: background
+theme.AxesColor                 % 1x3 RGB: plot area background
+theme.AxesTextColor             % 1x3 RGB: axis labels, tick labels
+theme.GridColor                 % 1x3 RGB: grid lines
+theme.GridAlpha                 % double [0,1]: grid transparency
+
+% Line rendering
+theme.LineColors                % Nx3 RGB matrix: color palette
+theme.LineWidth                 % double: default line width
+theme.LineStyle                 % char: default line style ('-', '--', ':', '-.')
+theme.LineColorCycle            % cell array: color palette names ('vibrant', 'muted', 'colorblind')
+
+% Thresholds and violations
+theme.ThresholdLineStyle        % char: '--' or '-' for threshold lines
+theme.ThresholdLineWidth        % double: threshold line width
+theme.ThresholdColor            % 1x3 RGB: default threshold color (if not specified per threshold)
+theme.ThresholdAlpha            % double [0,1]: threshold line transparency
+theme.ViolationMarkerStyle      % char: 'o' or '.' for violation dots
+theme.ViolationMarkerSize       % double: marker size in points
+theme.ViolationMarkerFaceColor  % 1x3 RGB: violation marker fill
+theme.ViolationMarkerEdgeColor  % 1x3 RGB: violation marker outline
+
+% Bands and shaded regions
+theme.BandAlpha                 % double [0,1]: transparency for addBand() shading
+theme.ShadedAlpha               % double [0,1]: transparency for addShaded() envelopes
+theme.FillAlpha                 % double [0,1]: transparency for addFill() areas
+
+% Font and typography
+theme.FontName                  % char: font family ('Helvetica', 'Arial', 'FixedWidth')
+theme.FontSize                  % double: default axis label font size
+theme.FontColor                 % 1x3 RGB: text color
+theme.TitleFontSize             % double: figure title font size
+theme.LegendFontSize            % double: legend font size
+
+% Status colors (used by dashboard widgets)
+theme.StatusOkColor             % 1x3 RGB: green (OK / normal)
+theme.StatusWarnColor           % 1x3 RGB: orange (warning)
+theme.StatusAlarmColor          % 1x3 RGB: red (critical alarm)
+theme.StatusInactiveColor       % 1x3 RGB: gray (inactive / unknown)
 ```
 
----
-
-### FastSense Line Options (`addLine`)
-
-**Type:** Name-value pairs in `fp.addLine(x, y, ...)`
-
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `DisplayName` | char | `''` | Legend label for the line |
-| `Color` | RGB or char | auto-cycled | Line color ([R G B] or 'r', 'b', etc.) |
-| `LineWidth` | double | theme default | Line width in points |
-| `LineStyle` | char | `'-'` | Line style ('-', '--', ':', '-.') |
-| `Marker` | char | `'none'` | Marker style ('o', '+', '*', 'x', '^', etc.) |
-| `MarkerSize` | double | `6` | Marker size in points |
-| `DownsampleMethod` | char | `'minmax'` | Per-line override ('minmax' or 'lttb') |
-| `XType` | char | `'numeric'` | X-axis type ('numeric' or 'datenum') |
-
-**Example:**
+### Theme Customization via Name-Value Pairs
 
 ```matlab
-fp.addLine(x, y, 'DisplayName', 'Temperature', 'Color', 'r', 'LineWidth', 1.5, 'DownsampleMethod', 'lttb');
+% Override specific fields on construction
+fp = FastSense('Theme', 'dark', ...
+    'ThemeOverride', struct('LineWidth', 2.0, 'ThresholdLineStyle', '-'));
+
+% Or merge manually
+custom = FastSenseTheme('dark');
+custom.LineWidth = 2.0;
+custom.ThresholdLineStyle = '-';
+fp = FastSense('Theme', custom);
 ```
 
----
+### Color Palette Options
 
-### FastSense Threshold Options (`addThreshold`)
+| Palette | Suitable For | Description |
+|---------|-------------|-------------|
+| `'vibrant'` | General use | High-contrast, saturated colors (red, blue, green, orange) |
+| `'muted'` | Print, publications | Desaturated, earthy tones (rust, sage, slate) |
+| `'colorblind'` | Accessibility | Designed for deuteranopia and protanopia (orange, blue, black) |
 
-**Type:** Name-value pairs in `fp.addThreshold(value, ...)`
-
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `Direction` | char | `'upper'` | Threshold mode ('upper' = y > value, 'lower' = y < value) |
-| `ShowViolations` | logical | `false` | Display violation markers at threshold crossings |
-| `Color` | RGB or char | auto | Threshold line color |
-| `LineStyle` | char | `'--'` | Threshold line style ('-', '--', ':', '-.') |
-| `LineWidth` | double | theme default | Threshold line width |
-| `Label` | char | `''` | Threshold legend label |
-
-**Example:**
+Access a palette via the theme's `LineColors` property or specify it during construction:
 
 ```matlab
-fp.addThreshold(100, 'Direction', 'upper', 'ShowViolations', true, 'Color', 'r', 'Label', 'Upper Limit');
+fp = FastSense('Theme', FastSenseTheme('default', 'ColorPalette', 'colorblind'));
 ```
 
 ---
 
-### FastSense Render Options (`render`)
+## Dashboard Engine Configuration
 
-**Type:** Name-value pairs in `fp.render(...)`
+### DashboardEngine Properties
 
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `Position` | [L T W H] | auto | Figure position [left top width height] in pixels |
-| `Name` | char | `'FastSense'` | Figure window title |
-| `Visible` | char | `'on'` | Figure visibility ('on' or 'off') |
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `Name` | char | `'Dashboard'` | Display title shown in figure and exported scripts |
+| `Theme` | struct | `FastSenseTheme('default')` | Global theme applied to all widgets; per-widget overrides cascade |
+| `LiveInterval` | double | `1.0` | Seconds between live-mode data refresh cycles |
+| `LiveMode` | logical | `false` | Enable/disable automatic polling via background timer |
+| `InfoFile` | char | `''` | Path to Markdown file linked via Info button (resolved relative to saved dashboard location or `pwd`) |
+| `ToolbarVisible` | logical | `true` | Show toolbar with live/edit/save/export buttons |
+| `TimeControlsVisible` | logical | `true` | Show time-range slider panels |
 
-**Example:**
+### Widget Default Positions
+
+| Widget Type | Default Position | Description |
+|-------------|-----------------|-------------|
+| `'fastsense'` | `[1, 1, 12, 3]` | Spans 12 columns (half width), 3 rows |
+| `'number'` | `[1, 1, 6, 1]` | Spans 6 columns (quarter width), 1 row (compact KPI) |
+| `'gauge'` | `[1, 1, 6, 2]` | Spans 6 columns, 2 rows (vertical gauge) |
+| `'status'` | `[1, 1, 4, 1]` | Spans 4 columns, 1 row (compact indicator) |
+| `'table'` | `[1, 1, 12, 4]` | Spans 12 columns, 4 rows (scrollable table) |
+| `'text'` | `[1, 1, 24, 1]` | Full width, 1 row (header/label) |
+| `'rawaxes'` | `[1, 1, 12, 3]` | Spans 12 columns, 3 rows (custom plot) |
+| `'timeline'` | `[1, 1, 12, 2]` | Spans 12 columns, 2 rows (event timeline) |
+
+---
+
+## Sensor & Threshold Configuration
+
+### Sensor Properties
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `Key` | char | `''` | Unique identifier for registry lookup and serialization |
+| `Name` | char | `''` | Display name shown in plots and dashboards |
+| `Units` | char | `''` | Unit label (°C, bar, m/s, etc.) shown on axes and KPI widgets |
+| `ID` | double | `[]` | Numeric ID for external system integration |
+| `MatFile` | char | `''` | Path to `.mat` file containing X and Y data |
+| `KeyName` | char | `'X'` | Field name for X (time) array in MatFile or DataStore |
+| `Source` | char | `'MatFile'` | Data source type: 'MatFile', 'DataStore', or 'Memory' |
+
+### Sensor Data Assignment
 
 ```matlab
-fp.render('Position', [100 100 1400 800], 'Name', 'Sensor Dashboard', 'Visible', 'on');
+sensor = Sensor('Key', 'temp_1', 'Name', 'Reactor Temperature', 'Units', '°C');
+sensor.X = t_data;          % 1xN time vector
+sensor.Y = y_data;          % 1xN measurement vector
 ```
 
----
+### ThresholdRule Configuration
 
-### FastSense Live Mode Options
+| Property | Type | Description |
+|----------|------|-------------|
+| `Condition` | struct | State condition (e.g., `struct('machine', 1)`) for conditional activation; empty `struct()` is always active |
+| `Value` | double | Threshold numeric value |
+| `Direction` | `'upper'` \| `'lower'` | Violation direction: above (`'upper'`) or below (`'lower'`) threshold |
+| `Label` | char | Display label for legend and events (e.g., 'Critical Hi', 'Warn Lo') |
+| `Color` | 1x3 double | RGB color for threshold line and violation markers |
+| `LineStyle` | char | MATLAB line style: `'-'`, `'--'`, `':'`, `'-.'` |
 
-**Type:** Properties on FastSense instance
+### StateChannel Configuration
 
-| Property | Type | Default | Description |
-|----------|------|---------|-------------|
-| `MatFile` | char | `''` | Path to .mat file for live polling |
-| `MatFileVarX` | char | `'X'` | Variable name for X (time) in .mat file |
-| `MatFileVarY` | char | `'Y'` | Variable name for Y (data) in .mat file |
-| `LivePollIntervalMs` | double | `500` | Polling interval in milliseconds |
-| `ViewMode` | char | `'preserve'` | View behavior on update: 'preserve' (keep zoom), 'follow' (track latest), 'reset' (zoom to fit) |
-| `MetadataFile` | char | `''` | Optional metadata .mat file for line labels and colors |
-
-**Example:**
-
-```matlab
-fp.MatFile = 'sensor_data.mat';
-fp.ViewMode = 'follow';
-fp.startLive();
-```
+| Property | Type | Description |
+|----------|------|-------------|
+| `X` | 1xM double | Time points where state transitions occur |
+| `Y` | 1xM double or cell | State values (numeric or string); forward-fill between transitions |
+| `KeyName` | char | State channel identifier (e.g., 'machine_mode', 'zone') referenced in ThresholdRule conditions |
 
 ---
 
-## SensorThreshold Configuration
-
-### Sensor Constructor Options
-
-**Type:** Name-value pairs in `Sensor()` constructor
-
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `Key` | char | `''` | Unique sensor identifier |
-| `Name` | char | `''` | Human-readable sensor name |
-| `ID` | double | `[]` | Numeric sensor ID |
-| `Units` | char | `''` | Physical units (e.g., 'bar', '°C', 'mm/s') |
-| `MatFile` | char | `''` | Path to .mat file with sensor data |
-| `Source` | char | `'memory'` | Data source ('memory', 'file', 'external') |
-| `KeyName` | char | auto | Derived name for state channel key generation |
-
-**Example:**
-
-```matlab
-s = Sensor('chamber_p', 'Name', 'Chamber Pressure', 'Units', 'bar');
-```
-
----
-
-### ThresholdRule Constructor Options
-
-**Type:** Name-value pairs in `ThresholdRule()` constructor
-
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `Value` | double | `[]` | Threshold numeric value |
-| `Direction` | char | `'upper'` | Violation mode ('upper' or 'lower') |
-| `Condition` | struct | `struct()` | State matching condition (e.g., `struct('mode', 1)`) |
-| `Label` | char | `''` | Display label for threshold |
-| `Color` | RGB | auto | Threshold line color |
-| `LineStyle` | char | `'--'` | Line style for visualization |
-
-**Example:**
-
-```matlab
-rule = ThresholdRule('Value', 80, 'Direction', 'upper', 'Condition', struct('mode', 1), 'Label', 'Running High');
-```
-
----
-
-### StateChannel Constructor Options
-
-**Type:** Name-value pairs in `StateChannel()` constructor
-
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `Key` | char | `''` | State variable name (e.g., 'machine_mode') |
-| `KeyName` | char | auto | Derived key name |
-| `MatFile` | char | `''` | Path to .mat file with state data |
-
-**Example:**
-
-```matlab
-sc = StateChannel('machine_mode');
-sc.X = [0 30 60 80];    % timestamps
-sc.Y = [0 1 2 1];       % state values
-```
-
----
-
-## EventDetection Configuration
-
-### EventConfig Constructor Options
-
-**Type:** Name-value pairs in `EventConfig()` constructor
-
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `MinDuration` | double | `0` | Minimum event duration in seconds (debounce) |
-| `MaxCallsPerEvent` | double | `1` | Max times callback fires for same event |
-| `AutoOpenViewer` | logical | `false` | Auto-launch EventViewer after detection |
-| `EventFile` | char | `''` | Path to .mat file for event persistence |
-| `MaxBackups` | double | `5` | Number of backup event files to retain |
-| `EscalateSeverity` | logical | `true` | Auto-escalate event level based on peak value |
-
-**Example:**
-
-```matlab
-cfg = EventConfig('MinDuration', 0.5, 'AutoOpenViewer', true, 'EventFile', 'events.mat');
-```
-
----
-
-### EventDetector Constructor Options
-
-**Type:** Name-value pairs in `EventDetector()` constructor
-
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `MinDuration` | double | `0` | Minimum event duration (seconds) |
-| `OnEventStart` | function handle | `[]` | Callback invoked on new event: `@(event) ...` |
-| `MaxCallsPerEvent` | double | `1` | Max callback invocations per event |
-
-**Example:**
-
-```matlab
-det = EventDetector('MinDuration', 1.0, 'OnEventStart', eventLogger(), 'MaxCallsPerEvent', 3);
-```
-
----
-
-### LiveEventPipeline Constructor Options
-
-**Type:** Name-value pairs in `LiveEventPipeline()` constructor
-
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `PollIntervalSec` | double | `15` | Data polling interval in seconds |
-| `DryRun` | logical | `false` | Dry-run mode (no emails, no file writes) |
-| `SaveDir` | char | `''` | Directory for event file storage |
-
-**Example:**
-
-```matlab
-pipeline = LiveEventPipeline('PollIntervalSec', 10, 'SaveDir', '/tmp/events');
-pipeline.start();
-```
-
----
-
-## Dashboard Configuration
-
-### DashboardEngine Constructor Options
-
-**Type:** Name-value pairs in `DashboardEngine()` constructor
-
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `Name` | char | `'Dashboard'` | Window title |
-| `Theme` | char or struct | `'default'` | Theme name or struct |
-| `LiveInterval` | double | `5` | Live update interval in seconds (0 = off) |
-| `Position` | [L T W H] | auto | Figure position [left top width height] |
-| `InfoFile` | char | `''` | Path to Markdown info/about file |
-
-**Example:**
-
-```matlab
-eng = DashboardEngine('Name', 'Process Monitor', 'Theme', 'dark', 'LiveInterval', 5);
-```
-
----
-
-### DashboardEngine Widget Options
-
-**Type:** Name-value pairs in `eng.addWidget(...)`
-
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `Title` | char | `''` | Widget display title |
-| `Position` | [col row width height] | `[1 1 4 2]` | Grid position (24-column layout) |
-| `Sensor` | Sensor | `[]` | Bound sensor object (auto-populates value/units/thresholds) |
-| `Type` | char | `'fastsense'` | Widget type (fastsense, number, gauge, status, table, text, timeline, heatmap, barchart, histogram, scatter, image, multistatus) |
-
-**Example:**
-
-```matlab
-eng.addWidget('fastsense', 'Title', 'Temperature', 'Position', [1 1 8 2], 'Sensor', temp_sensor);
-```
-
----
-
-### DashboardWidget Base Properties
-
-**Type:** Properties on all widget subclasses
-
-| Property | Type | Default | Description |
-|----------|------|---------|-------------|
-| `Title` | char | `''` | Display title |
-| `Description` | char | `''` | Tooltip/help text |
-| `Position` | [col row width height] | `[1 1 4 2]` | Grid position |
-| `SensorObj` | Sensor | `[]` | Bound sensor |
-| `Theme` | struct | `[]` | Per-widget theme override |
-
----
-
-### FastSenseWidget Options
-
-**Type:** Widget-specific options via struct
-
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `XData` | double array | `[]` | Inline X data (if no Sensor) |
-| `YData` | double array | `[]` | Inline Y data (if no Sensor) |
-| `ShowThresholds` | logical | `true` | Display sensor threshold rules |
-| `LinkGroup` | char | `''` | Linked axis group ID |
-
----
-
-### NumberWidget Options
-
-**Type:** Widget-specific options
-
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `Format` | char | `'%.2f'` | Number format specifier |
-| `StaticValue` | double | `[]` | Fixed value (if no Sensor/callback) |
-| `ShowTrend` | logical | `true` | Display trend arrow (up/down/flat) |
-
----
-
-### GaugeWidget Options
-
-**Type:** Widget-specific options
-
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `Style` | char | `'arc'` | Gauge style ('arc', 'donut', 'bar', 'thermometer') |
-| `Range` | [min max] | auto | Value range for gauge scaling |
-| `Units` | char | `''` | Units label |
-
----
-
-### StatusWidget Options
-
-**Type:** Widget-specific options
-
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `IconStyle` | char | `'dot'` | Icon shape ('dot', 'square', 'circle') |
-| `ShowLabel` | logical | `true` | Display status text label |
-
----
-
-### TableWidget Options
-
-**Type:** Widget-specific options
-
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `ColumnNames` | cell | auto | Table column headers |
-| `RowLimit` | double | `20` | Max rows to display |
-| `FontSize` | double | `9` | Table font size |
+## Event Detection Configuration
+
+### EventDetector Properties
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `MinDuration` | double | `0` | Minimum event duration in time units; violations shorter than this are discarded |
+| `OnEventStart` | function_handle | `[]` | Callback function `f(event)` fired when a new event is detected |
+| `MaxCallsPerEvent` | double | `1` | Maximum times the `OnEventStart` callback fires for a single ongoing event |
+
+### EventConfig Properties
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `Sensors` | cell array | `{}` | Cell array of `Sensor` objects to monitor |
+| `MinDuration` | double | `0` | Passed to `EventDetector` for debounce filtering |
+| `MaxCallsPerEvent` | double | `1` | Callback rate limiting |
+| `OnEventStart` | function_handle | `[]` | Callback function |
+| `AutoOpenViewer` | logical | `false` | Automatically open `EventViewer` after detection |
+| `EscalateSeverity` | logical | `true` | Escalate events to higher thresholds if peak exceeds them |
+| `ThresholdColors` | containers.Map | empty | Maps threshold labels to `[R G B]` colors for Gantt visualization |
+
+### LiveEventPipeline Configuration
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `Interval` | double | `15` | Processing cycle interval in seconds |
+| `MinDuration` | double | `0` | Event debounce filter |
+| `EscalateSeverity` | logical | `true` | Severity escalation enable |
+| `MaxCallsPerEvent` | double | `1` | Callback rate limit |
+| `DataSourceMap` | DataSourceMap | empty | Maps sensor keys to `DataSource` instances |
+| `EventStore` | EventStore | empty | Persistent event storage with backup rotation |
+| `NotificationService` | NotificationService | empty | Email notification dispatcher |
 
 ---
 
 ## WebBridge Configuration
 
-### WebBridge Constructor Options
+### WebBridge Server Properties
 
-**Type:** Name-value pairs in `WebBridge()` constructor
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `MatlabPort` | double | `9000` | TCP port for MATLAB tcpserver |
+| `HttpHost` | char | `'127.0.0.1'` | HTTP/WebSocket server bind address (localhost only by default) |
+| `HttpPort` | double | `8000` | HTTP/WebSocket server bind port |
+| `DataPollInterval` | double | `1.0` | Seconds between automatic dashboard data broadcasts |
+| `MaxConnectedClients` | double | `10` | Maximum concurrent WebSocket connections |
+| `EnableSSL` | logical | `false` | Use HTTPS/WSS (requires certificate files) |
 
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `Engine` | DashboardEngine | required | Dashboard engine to serve |
-| `MatlabPort` | double | `9000` | MATLAB TCP server port |
-| `HttpHost` | char | `'127.0.0.1'` | HTTP server bind address |
-| `HttpPort` | double | `3000` | HTTP server port |
-| `UpdateInterval` | double | `0.5` | Data polling interval in seconds |
+### WebBridge NDJSON Message Types
 
-**Example:**
-
-```matlab
-bridge = WebBridge('Engine', eng, 'MatlabPort', 9000, 'HttpPort', 3000);
-bridge.start();
-```
+| Message Type | Direction | Payload |
+|---|---|---|
+| `init` | MATLAB → Web | Dashboard config, widget list, action definitions, signal metadata |
+| `data_changed` | MATLAB → Web | Updated signal data with x/y arrays and timestamp |
+| `config_changed` | MATLAB → Web | Dashboard configuration refresh (theme, layout, widgets) |
+| `action` | Web → MATLAB | User action invocation (name, parameters) |
+| `action_result` | MATLAB → Web | Action result (success/error status, return value) |
+| `bridge_ready` | Web → MATLAB | Handshake confirmation of bridge connection |
+| `shutdown` | MATLAB → Web | Graceful shutdown signal |
 
 ---
 
-## Environment Variable Reference
+## Environment Variable Naming Convention
 
-All configuration keys can be overridden via environment variables with the `FASTSENSE_` prefix:
+All FastSense configuration options support environment variable overrides following the pattern:
+
+```
+FASTSENSE_<SECTION>_<OPTION>
+```
+
+Where:
+- `<SECTION>` = component name (empty for core FastSense, `DASHBOARD` for DashboardEngine, `SENSOR` for Sensor, `EVENT` for EventDetection)
+- `<OPTION>` = property name in UPPER_SNAKE_CASE
+
+### Examples
 
 ```bash
-# FastSense defaults
-export FASTSENSE_DefaultTheme=dark
-export FASTSENSE_DefaultDownsampleMethod=lttb
-export FASTSENSE_MemoryLimitMB=1000
-export FASTSENSE_LivePollIntervalMs=1000
+# FastSense core
+export FASTSENSE_DOWNSAMPLE_METHOD="lttb"
+export FASTSENSE_STORAGE_MODE="disk"
+export FASTSENSE_THEME="dark"
 
 # Dashboard
-export FASTSENSE_DashboardPadding=[10 10 10 10]
-export FASTSENSE_TabBarHeight=40
+export FASTSENSE_DASHBOARD_THEME="industrial"
+export FASTSENSE_DASHBOARD_LIVE_INTERVAL="2.0"
 
 # Event detection
-export FASTSENSE_MinEventDuration=0.5
+export FASTSENSE_EVENT_MIN_DURATION="5.0"
+export FASTSENSE_EVENT_ESCALATE_SEVERITY="true"
+
+# WebBridge
+export FASTSENSE_WEBBRIDGE_HTTP_PORT="8080"
+export FASTSENSE_WEBBRIDGE_HTTP_HOST="0.0.0.0"
 ```
 
-**Access in MATLAB:**
-
-```matlab
-theme = getenv('FASTSENSE_DefaultTheme');
-if ~isempty(theme)
-    defaults.DefaultTheme = theme;
-end
-```
+At runtime, `FastSenseDefaults()` and widget constructors check these variables and merge them into configuration structs with environment variables taking precedence over built-in defaults.
 
 ---
 
 ## Complete Example Configuration File
 
-Create `my_config.m` in your project root:
+Create `+fastsense/fastsense_config.m` in a package directory on your MATLAB path:
 
 ```matlab
-function defaults = my_config()
-% Custom configuration for FastPlot
-% Usage: cfg = my_config(); FastSenseDefaults() will use these settings
-
-defaults = struct();
-
-% ==================== FastSense Defaults ====================
-% Theme and visual appearance
-defaults.DefaultTheme = 'dark';           % Theme: 'default', 'dark', 'light', 'industrial', 'scientific', 'ocean'
-defaults.GridAlpha = 0.12;                % Grid transparency (0-1)
-defaults.GridStyle = ':';                 % Grid line style: ':', '--', '-', '-.'
-
-% Performance and downsampling
-defaults.DefaultDownsampleMethod = 'lttb';  % 'minmax' or 'lttb'
-defaults.MinPointsForDownsample = 3000;     % Skip downsampling below N points
-defaults.DownsampleFactor = 2;              % Points per pixel (min+max for MinMax)
-defaults.PyramidReduction = 100;            % Reduction per pyramid level
-
-% Storage (disk-backing for large datasets)
-defaults.DefaultStorageMode = 'auto';       % 'auto', 'memory', 'disk'
-defaults.MemoryLimitMB = 750;               % MB threshold for auto disk-backing
-
-% Live mode
-defaults.LivePollIntervalMs = 500;          % File polling interval (ms)
-
-% ==================== Dashboard Defaults ====================
-% Layout spacing
-defaults.DashboardPadding = [15 15 15 15];  % [left top right bottom] padding (px)
-defaults.TilePadding = 8;                   % Space between tiles (px)
-defaults.TabBarHeight = 32;                 % Height of tab bar in FastSenseDock (px)
-defaults.NavigatorHeight = 100;             % Height of navigator in SensorDetailPlot (px)
-
-% ==================== Event Detection Defaults ====================
-defaults.EventMinDuration = 0.5;            % Debounce: ignore events < N seconds
-defaults.EventMaxBackups = 5;               % Backup event file rotation count
-
-% ==================== WebBridge Defaults ====================
-defaults.WebBridgeUpdateInterval = 1.0;    % Web client update interval (seconds)
-defaults.WebBridgeHttpPort = 3000;         % HTTP server port
-defaults.WebBridgeMatlabPort = 9000;       % MATLAB TCP server port
-
+function cfg = fastsense_config()
+    %FASTSENSE_CONFIG Complete FastSense configuration with all sections.
+    
+    cfg = struct();
+    
+    % ===== CORE FASTSENSE OPTIONS =====
+    cfg.FastSense = struct();
+    cfg.FastSense.DownsampleMethod = 'minmax';          % 'minmax' or 'lttb'
+    cfg.FastSense.DownsampleFactor = 1.0;               % global reduction ratio
+    cfg.FastSense.PyramidReduction = 100;               % multi-level downsampling
+    cfg.FastSense.StorageMode = 'auto';                 % 'auto', 'memory', or 'disk'
+    cfg.FastSense.MemoryLimit = 5e8;                    % 500 MB threshold
+    cfg.FastSense.DeferDraw = false;                    % skip drawnow() for batch processing
+    cfg.FastSense.ShowProgress = true;                  % console progress bars
+    cfg.FastSense.ViewMode = 'normal';                  % 'normal', 'follow', or 'reset' in live mode
+    cfg.FastSense.LiveInterval = 1.0;                   % polling interval (seconds)
+    cfg.FastSense.ViolationsVisible = true;             % show/hide violation markers
+    
+    % ===== THEME OPTIONS =====
+    cfg.Theme = struct();
+    cfg.Theme.Preset = 'dark';                          % 'default', 'dark', 'light', 'industrial', 'scientific', 'ocean'
+    cfg.Theme.ColorPalette = 'vibrant';                 % 'vibrant', 'muted', 'colorblind'
+    cfg.Theme.GridVisible = false;                      % show grid lines
+    cfg.Theme.LegendVisible = false;                    % show legend
+    cfg.Theme.LineWidth = 1.5;                          % default line width
+    cfg.Theme.ThresholdLineStyle = '--';                % '--' or '-'
+    cfg.Theme.ViolationMarkerStyle = '.';               % 'o' or '.' (dot for performance)
+    
+    % ===== DASHBOARD ENGINE OPTIONS =====
+    cfg.Dashboard = struct();
+    cfg.Dashboard.Theme = 'dark';                       % inherit from FastSense or override
+    cfg.Dashboard.LiveInterval = 1.0;                   % refresh interval (seconds)
+    cfg.Dashboard.LiveMode = false;                     % default on/off
+    cfg.Dashboard.ToolbarVisible = true;
+    cfg.Dashboard.TimeControlsVisible = true;
+    cfg.Dashboard.GridColumns = 24;                     % dashboard grid width
+    cfg.Dashboard.DefaultWidgetWidth = 12;              % default widget span
+    cfg.Dashboard.DefaultWidgetHeight = 3;
+    
+    % ===== SENSOR & THRESHOLD OPTIONS =====
+    cfg.Sensor = struct();
+    cfg.Sensor.AutoDetectDatetime = true;               % auto-convert MATLAB datetime → datenum
+    cfg.Sensor.DefaultUnits = '';                       % default units for sensors without explicit Units
+    cfg.Sensor.DefaultStorageMode = 'auto';             % default for new sensors
+    
+    % ===== EVENT DETECTION OPTIONS =====
+    cfg.EventDetection = struct();
+    cfg.EventDetection.MinDuration = 0;                 % debounce filter (time units)
+    cfg.EventDetection.MaxCallsPerEvent = 1;            % callback rate limit
+    cfg.EventDetection.EscalateSeverity = true;         % escalate to higher thresholds
+    cfg.EventDetection.AutoOpenViewer = false;
+    cfg.EventDetection.BackupMaxCount = 10;             % EventStore backup rotation
+    cfg.EventDetection.NotifyOnEvent = false;           % email notifications
+    
+    % ===== LIVE EVENT PIPELINE OPTIONS =====
+    cfg.LivePipeline = struct();
+    cfg.LivePipeline.Interval = 15;                     % processing cycle interval (seconds)
+    cfg.LivePipeline.HistoryWindow = 3600;              % data history to keep (seconds)
+    cfg.LivePipeline.AutoStartOnFirstData = true;       % auto-start when sensors receive data
+    
+    % ===== WEBBRIDGE OPTIONS =====
+    cfg.WebBridge = struct();
+    cfg.WebBridge.MatlabPort = 9000;                    % MATLAB tcpserver port
+    cfg.WebBridge.HttpHost = '127.0.0.1';               % localhost only by default
+    cfg.WebBridge.HttpPort = 8000;                      % HTTP/WebSocket port
+    cfg.WebBridge.DataPollInterval = 1.0;               % data broadcast interval
+    cfg.WebBridge.MaxConnectedClients = 10;
+    cfg.WebBridge.EnableSSL = false;
+    
 end
 ```
 
-**Usage:**
+Load and apply this configuration:
 
 ```matlab
-% In your script or class:
-defaults = my_config();
-fp = FastSense('Theme', defaults.DefaultTheme);
-```
+% In your initialization script
+cfg = fastsense_config();
+apply_fastsense_config(cfg);
 
----
-
-## Configuration Priority
-
-Settings are applied in this order (highest priority wins):
-
-1. **Runtime parameters** — Explicit function arguments in `addLine()`, `render()`, etc.
-2. **Widget/instance properties** — Per-widget theme overrides, Position, Title
-3. **Figure/Engine level** — FastSenseGrid/DashboardEngine theme, layout
-4. **Environment variables** — `FASTSENSE_*` shell environment variables
-5. **FastSenseDefaults()** — Global defaults (lowest priority)
-
-**Example:** If you set `Theme` in `FastSense()` constructor, it overrides `FastSenseDefaults().DefaultTheme`.
-
----
-
-## Troubleshooting Configuration
-
-### Check Active Configuration
-
-```matlab
-defaults = FastSenseDefaults();
-disp(defaults);  % Print all active settings
-```
-
-### Clear Cached Configuration
-
-```matlab
-clearDefaultsCache();  % Force reload from FastSenseDefaults.m
-```
-
-### View Environment Variable Overrides
-
-```matlab
-for key = {'DefaultTheme', 'MemoryLimitMB', 'LivePollIntervalMs'}
-    env_key = ['FASTSENSE_' key{1}];
-    val = getenv(env_key);
-    if ~isempty(val)
-        fprintf('%s = %s (from environment)\n', key{1}, val);
+function apply_fastsense_config(cfg)
+    % Apply cfg.FastSense options to FastSenseDefaults
+    defaults = FastSenseDefaults();
+    if isfield(cfg, 'FastSense')
+        fs_opts = cfg.FastSense;
+        if isfield(fs_opts, 'DownsampleMethod')
+            defaults.DownsampleMethod = fs_opts.DownsampleMethod;
+        end
+        if isfield(fs_opts, 'StorageMode')
+            defaults.StorageMode = fs_opts.StorageMode;
+        end
+        % ... etc for other fields
     end
 end
 ```
 
 ---
 
-## See Also
+## Architecture Diagram: Configuration Cascade
 
-- [Getting Started](Getting-Started.md) — Tutorial with examples
-- [API Reference: FastSense](API-Reference:-FastPlot.md) — Detailed method documentation
-- [Dashboard Engine Guide](Dashboard-Engine-Guide.md) — Dashboard configuration
-- [Performance](Performance.md) — Tuning for large datasets
+```mermaid
+flowchart TD
+    A["Environment Variables<br/>(FASTSENSE_*)"] -->|highest priority| B["Constructor Arguments<br/>(name-value pairs)"]
+    B -->|override| C["Object Properties<br/>(runtime mutations)"]
+    C -->|fallback| D["FastSenseDefaults()<br/>(global config file)"]
+    D -->|fallback| E["Hardcoded Defaults<br/>(built-in values)"]
+    
+    F["FastSenseTheme<br/>(preset or custom)"] -->|applies| C
+    G["DashboardTheme<br/>(extends FastSenseTheme)"] -->|applies| C
+    
+    C -.->|stored in| H["Sensor Object<br/>(state-dependent rules)"]
+    C -.->|stored in| I["DashboardEngine<br/>(live mode config)"]
+    C -.->|stored in| J["EventConfig<br/>(detection rules)"]
+    
+    style A fill:#ff9999
+    style B fill:#ffcc99
+    style C fill:#ffff99
+    style D fill:#ccffcc
+    style E fill:#ccccff
+```
+
+---
+
+## Data Flow: Configuration to Runtime
+
+```mermaid
+sequenceDiagram
+    participant User as User Code
+    participant FastSense
+    participant Theme as FastSenseTheme
+    participant Render as Renderer
+    
+    User->>FastSense: Constructor with options
+    FastSense->>FastSense: Merge env vars + defaults
+    FastSense->>Theme: Resolve theme name/struct
+    Theme-->>FastSense: Complete theme struct
+    FastSense->>FastSense: Apply theme colors
+    User->>FastSense: addLine(x, y, 'Color', [R G B])
+    FastSense->>FastSense: Store line config
+    User->>FastSense: render()
+    FastSense->>Render: Create figure/axes
+    Render->>Render: Apply theme colors
+    Render->>Render: Create line graphics
+    Render-->>FastSense: Rendered handles
+    User->>FastSense: setTimeRange(t1, t2)
+    FastSense->>Render: Update xlim (respects theme grid)
+    User->>FastSense: addThreshold(80, 'Label', 'Warn')
+    FastSense->>FastSense: Resolve threshold line style from theme
+    FastSense->>Render: Draw threshold line
+```
+
+---
+
+## Troubleshooting Configuration Issues
+
+### Check Current Configuration
+
+```matlab
+% Print all active defaults
+defaults = FastSenseDefaults();
+disp(defaults);
+
+% Check environment variables
+getenv('FASTSENSE_DOWNSAMPLE_METHOD')
+getenv('FASTSENSE_STORAGE_MODE')
+
+% Inspect a FastSense instance's configuration
+fp = FastSense();
+fp.DownsampleMethod
+fp.StorageMode
+fp.Theme
+```
+
+### Reset to Factory Defaults
+
+```matlab
+% Clear persistent cache and reload defaults
+clearDefaultsCache();
+defaults = FastSenseDefaults();
+
+% Reset a FastSense instance
+fp = FastSense('Theme', 'default', 'StorageMode', 'auto');
+```
+
+### Verify Theme Application
+
+```matlab
+% Create with explicit theme
+theme = FastSenseTheme('dark', 'LineWidth', 2.5);
+fp = FastSense('Theme', theme);
+
+% Check applied theme
+currentTheme = fp.Theme;
+disp(currentTheme.LineWidth);  % should print 2.5
+```
